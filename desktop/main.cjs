@@ -950,9 +950,10 @@ app.whenReady().then(() => {
   pomodoroTimer = setInterval(updatePomodoro, 1000);
   powerMonitor.on('resume', updatePomodoro);
   refreshWorkbenchMenu();
-  createWindow();
   setupTray();
-  if (!process.argv.includes('--pet-only')) createAppWindow();
+  // 桌宠只在 --pet-only 启动或用户在桌面端/托盘里召唤时才创建
+  if (process.argv.includes('--pet-only')) createWindow();
+  else createAppWindow();
 });
 
 app.on('before-quit', () => { app.isQuitting = true; clearInterval(pomodoroTimer); updatePomodoro(); savePomodoro(); terminalProcess?.kill(); });
