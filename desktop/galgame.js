@@ -188,21 +188,59 @@
     return '';
   }
 
+  function lineBody(line, content = line.text) {
+    return line.speaker === 'murasame' || line.speaker === 'user' ? `「${content}」` : content;
+  }
+
+  // Splits a line that overflows the text box at its current size into a part that fits and the rest.
+  // Measures real layout, so it adapts to window size, font size and the LOG chip.
+  function fitLineToBox(index) {
+    const line = state.queue[index];
+    const target = $('.gal-text');
+    const fits = (content) => { target.textContent = lineBody(line, content); return target.scrollHeight <= target.clientHeight + 1; };
+    if (!target.clientHeight || fits(line.text)) return;
+    const chars = Array.from(line.text);
+    let low = 1;
+    let high = chars.length - 1;
+    while (low < high) {
+      const mid = Math.ceil((low + high) / 2);
+      if (fits(chars.slice(0, mid).join(''))) low = mid;
+      else high = mid - 1;
+    }
+    // Balance the pages instead of filling the first one and leaving a short orphan:
+    // aim for an even share of the text and break at the punctuation closest to it.
+    const share = Math.ceil(chars.length / Math.ceil(chars.length / low));
+    let cut = low;
+    let best = Infinity;
+    for (let i = 1; i <= low; i++) {
+      if (!/[。！？!?…」』）)，,、；;：:\s]/.test(chars[i - 1]) || i < share * 0.5) continue;
+      const distance = Math.abs(i - share);
+      if (distance < best) { best = distance; cut = i; }
+    }
+    const head = chars.slice(0, cut).join('').trim();
+    const rest = chars.slice(cut).join('').trim();
+    if (!head || !rest) return;
+    const source = line.source || line;
+    // The LOG chip belongs to the last page of a split line.
+    state.queue.splice(index, 1, { ...line, text: head, extra: null, source }, { ...line, text: rest, source });
+  }
+
   function showLine(index) {
     clearTimers();
     state.index = index;
     state.inputMode = false;
-    const line = state.queue[index];
     setInputVisible(false);
     $('.gal-activity').hidden = true;
-    $('.gal-name').textContent = speakerName(line);
-    $('.gal-textbox').classList.toggle('narration', line.speaker === 'narrator');
-    if (line.speaker !== 'user') setFace(line.face);
+    $('.gal-name').textContent = speakerName(state.queue[index]);
+    $('.gal-textbox').classList.toggle('narration', state.queue[index].speaker === 'narrator');
     const extra = $('.gal-extra');
-    extra.hidden = !line.extra;
+    extra.hidden = !state.queue[index].extra;
     extra.textContent = text('openLog');
-    const body = line.speaker === 'murasame' || line.speaker === 'user' ? `「${line.text}」` : line.text;
-    typeText(body);
+    fitLineToBox(index);
+    const line = state.queue[index];
+    extra.hidden = !line.extra;
+    if (line.speaker !== 'user') setFace(line.face);
+    typeText(lineBody(line));
   }
 
   function typeText(body) {
@@ -225,7 +263,7 @@
     clearInterval(typeTimer);
     typeTimer = null;
     const line = state.queue[state.index];
-    if (line && state.typing) $('.gal-text').textContent = line.speaker === 'murasame' || line.speaker === 'user' ? `「${line.text}」` : line.text;
+    if (line && state.typing) $('.gal-text').textContent = lineBody(line);
     state.typing = false;
     $('.gal-next').hidden = false;
     scheduleAutoAdvance();
@@ -331,7 +369,7 @@
     $('.gal-log').hidden = false;
     renderLog();
     const list = $('.gal-log-list');
-    const target = focusEntry ? list.children[state.log.indexOf(focusEntry)] : null;
+    const target = focusEntry ? list.children[state.log.indexOf(focusEntry.source || focusEntry)] : null;
     if (target) { target.scrollIntoView({ block: 'center' }); target.querySelector('details')?.setAttribute('open', ''); }
     else list.scrollTop = list.scrollHeight;
     $('[data-gal="close-log"]').focus();
@@ -443,7 +481,12 @@
       else if (event.key === 'Escape' && state.hidden) setHidden(false);
     });
     document.addEventListener('keyup', (event) => { if (event.key === 'Control' && state.skip) setSkip(false); });
-    new ResizeObserver(layoutSprites).observe(stage);
+    new ResizeObserver(() => {
+      layoutSprites();
+      // A shrinking window can push the current page out of the box: re-paginate it.
+      const box = $('.gal-text');
+      if (state.enabled && !state.inputMode && !state.awaiting && state.queue[state.index] && box.scrollHeight > box.clientHeight + 1) showLine(state.index);
+    }).observe(stage);
   }
 
   // ---------- agent integration ----------
