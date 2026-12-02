@@ -252,7 +252,8 @@ function changeLanguage(lang) {
   if (!config.has('uiLanguage')) refreshWorkbenchMenu();
 }
 
-function buildMenu() {
+// fromPet：番茄钟入口只出现在桌宠右键菜单，托盘菜单不提供
+function buildMenu({ fromPet = false } = {}) {
   const costume = store.get('costume', 'sword');
   const lang = getLanguage();
   const t = translator(lang);
@@ -272,7 +273,7 @@ function buildMenu() {
         else createWindow();
       },
     },
-    { label: t('pomodoro'), click: () => openPomodoro() },
+    ...(fromPet ? [{ label: t('pomodoro'), click: () => openPomodoro() }] : []),
     { label: t('openApp'), click: () => createAppWindow() },
     { type: 'separator' },
     {
@@ -368,7 +369,15 @@ function updatePomodoro() {
   broadcastPomodoro();
 }
 
+// 计时服务在用户第一次从桌宠打开番茄钟时才启动
+function ensurePomodoroService() {
+  if (pomodoroTimer) return;
+  pomodoroTimer = setInterval(updatePomodoro, 1000);
+  powerMonitor.on('resume', updatePomodoro);
+}
+
 function openPomodoro() {
+  ensurePomodoroService();
   if (pomodoroWindow) { pomodoroWindow.show(); pomodoroWindow.focus(); return; }
   const bounds = mainWindow?.getBounds() || screen.getPrimaryDisplay().workArea;
   const area = screen.getDisplayMatching(bounds).workArea;
@@ -391,8 +400,9 @@ ipcMain.on('open-pomodoro', openPomodoro);
 ipcMain.on('close-pomodoro', (event) => {
   if (event.sender === pomodoroWindow?.webContents) pomodoroWindow.close();
 });
-ipcMain.handle('get-pomodoro', () => { updatePomodoro(); return pomodoro.snapshot(); });
+ipcMain.handle('get-pomodoro', () => { if (pomodoroTimer) updatePomodoro(); return pomodoro.snapshot(); });
 ipcMain.handle('pomodoro-command', (_event, action, settings) => {
+  ensurePomodoroService();
   updatePomodoro();
   if (action === 'settings') pomodoro.configure(settings || {});
   else if (['start', 'pause', 'restart', 'stop'].includes(action)) pomodoro.action(action);
@@ -445,7 +455,7 @@ ipcMain.on('move-window', (event, { x, y }) => {
 
 ipcMain.on('show-context-menu', () => {
   if (!mainWindow) return;
-  buildMenu().popup({ window: mainWindow });
+  buildMenu({ fromPet: true }).popup({ window: mainWindow });
 });
 
 ipcMain.handle('choose-workspace', async () => {
@@ -947,8 +957,6 @@ ipcMain.on('exit-application', () => app.quit());
 
 app.whenReady().then(() => {
   if (isWindows) app.setAppUserModelId('com.murasame.desktop');
-  pomodoroTimer = setInterval(updatePomodoro, 1000);
-  powerMonitor.on('resume', updatePomodoro);
   refreshWorkbenchMenu();
   setupTray();
   // 桌宠只在 --pet-only 启动或用户在桌面端/托盘里召唤时才创建
@@ -956,7 +964,7 @@ app.whenReady().then(() => {
   else createAppWindow();
 });
 
-app.on('before-quit', () => { app.isQuitting = true; clearInterval(pomodoroTimer); updatePomodoro(); savePomodoro(); terminalProcess?.kill(); });
+app.on('before-quit', () => { app.isQuitting = true; if (pomodoroTimer) { clearInterval(pomodoroTimer); updatePomodoro(); savePomodoro(); } terminalProcess?.kill(); });
 app.on('window-all-closed', () => { /* 保持后台托盘运行 */ });
 app.on('activate', () => {
   if (process.argv.includes('--pet-only')) {
