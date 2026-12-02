@@ -22,6 +22,10 @@
   const SPRITE_CENTER_X = 1880;
   const SPRITE_TOP = 1730;
   const SPRITE_VISIBLE_HEIGHT = 1500; // head to waist fills the stage, like a bust shot
+  const AUTO_BASE_MS = 300;
+  const AUTO_MS_PER_CHAR = 32; // AUTO waits this long per CJK character (ASCII counts ≈ .55)
+  const AUTO_MIN_MS = 600;
+  const AUTO_MAX_MS = 3500;
   const PORTRAIT_CENTER = { x: 1850, y: 2150, width: 780 };
 
   const TEXT = {
@@ -280,8 +284,9 @@
     }
     if (!state.auto) return;
     if (!hasNext && !state.running) return; // let the reader take over at the end
+    // Pause in proportion to the page's length (about half the old pacing), within sensible bounds.
     const length = script.textWidth(state.queue[state.index]?.text || '');
-    advanceTimer = setTimeout(advance, Math.min(7000, 1300 + length * 55));
+    advanceTimer = setTimeout(advance, Math.min(AUTO_MAX_MS, Math.max(AUTO_MIN_MS, AUTO_BASE_MS + length * AUTO_MS_PER_CHAR)));
   }
 
   function clearTimers() {
