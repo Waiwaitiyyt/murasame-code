@@ -24,6 +24,9 @@ const isMac     = process.platform === 'darwin';
 
 // 避免 Windows 上 GPU 缓存目录权限报错
 app.commandLine.appendSwitch('disable-gpu-shader-disk-cache');
+// WSL 没有可用的 GPU，Chromium 初始化 GPU 进程会失败并报错；直接使用软件渲染
+const isWsl = isLinux && (Boolean(process.env.WSL_DISTRO_NAME) || /microsoft/i.test(os.release()));
+if (isWsl) app.disableHardwareAcceleration();
 
 let mainWindow = null;
 let appWindow = null;
