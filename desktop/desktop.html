@@ -7,6 +7,7 @@
   <link rel="stylesheet" href="desktop.css">
   <link rel="stylesheet" href="workbench.css">
   <link rel="stylesheet" href="studio.css">
+  <link rel="stylesheet" href="galgame.css">
   <link rel="stylesheet" href="../node_modules/superdoc/dist/style.css">
 </head>
 <body>
@@ -21,7 +22,7 @@
     <div class="brand-group">
       <div class="brand"><img src="assets/icon.png" alt="" aria-hidden="true"><div><b>丛雨code <span class="studio-wordmark">STUDIO</span></b><small>千恋＊万花 · Murasame Code</small></div></div>
     </div>
-    <div class="top-actions"><button id="background-toggle" aria-controls="background-menu" aria-expanded="false">背景 ▾</button><button id="pet-mode">收进桌宠</button><button id="tray-mode" title="隐藏到托盘">—</button></div>
+    <div class="top-actions"><button id="galgame-toggle" type="button" aria-pressed="false">Galgame 模式</button><button id="background-toggle" aria-controls="background-menu" aria-expanded="false">背景 ▾</button><button id="pet-mode">收进桌宠</button><button id="tray-mode" title="隐藏到托盘">—</button></div>
   </header>
   <aside id="background-menu" class="background-menu" role="dialog" aria-label="背景设置" hidden>
     <div class="menu-title">背景设置</div>
@@ -101,6 +102,8 @@
   </dialog>
   <script src="markdown.js"></script>
   <script src="workbench-i18n.cjs"></script>
+  <script src="galgame-script.cjs"></script>
+  <script src="galgame.js"></script>
   <script src="desktop.js"></script>
 </body>
 </html>

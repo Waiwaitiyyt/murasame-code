@@ -1,0 +1,581 @@
+/* Galgame-style conversation view: sprite over background CG, click-to-advance dialogue box. */
+(() => {
+  const { ipcRenderer } = require('electron');
+  const nodePath = require('path');
+  const script = window.galgameScript;
+
+  // Sprite layers live on the original 3600×5100 canvas (same coordinates as the desktop pet).
+  const COSTUMES = {
+    sword: { body: 'ムラサメa_1950.png', x: 1099, y: 1763 },
+    uniform: { body: 'ムラサメa_1952.png', x: 1060, y: 1763 },
+    dress: { body: 'ムラサメa_1978.png', x: 1394, y: 1742 },
+  };
+  const FACES = {
+    base: ['ムラサメa_1292.png', 1675, 2024], smile: ['ムラサメa_1316.png', 1673, 2031],
+    puzzled: ['ムラサメa_1337.png', 1677, 2024], surprised: ['ムラサメa_1368.png', 1675, 2016],
+    flustered: ['ムラサメa_1399.png', 1684, 2020], shy: ['ムラサメa_1455.png', 1682, 2039],
+    serious: ['ムラサメa_1548.png', 1681, 2028], troubled: ['ムラサメa_1596.png', 1685, 2045],
+    angry: ['ムラサメa_1620.png', 1686, 2032], smirk: ['ムラサメa_1644.png', 1678, 2042],
+    hehe: ['ムラサメa_1904.png', 1688, 2031],
+  };
+  const BLUSH_FACES = new Set(['shy', 'flustered']);
+  const SPRITE_CENTER_X = 1880;
+  const SPRITE_TOP = 1730;
+  const SPRITE_VISIBLE_HEIGHT = 1500; // head to waist fills the stage, like a bust shot
+  const PORTRAIT_CENTER = { x: 1850, y: 2150, width: 780 };
+
+  const TEXT = {
+    zh: { name: '丛雨', you: '你', inputPlaceholder: '向丛雨下达任务，或输入 / 使用命令…（Enter 发送，Shift+Enter 换行）', thinking: '丛雨正在思考', code: '代码已经整理好了，放在记录里，打开 LOG 看看吧。', table: '表格放在记录里了，打开 LOG 看看吧。', failed: '呜……任务没能完成：', stopped: '……好，就先停在这里。', notice: '（详细内容已放进记录）', log: '对话记录', close: '关闭', thought: '思考全文', toolOutput: '工具输出', openLog: '查看记录', empty: '还没有对话记录。', galgame: 'Galgame 模式', normal: '普通模式' },
+    en: { name: 'Murasame', you: 'You', inputPlaceholder: 'Give Murasame a task, or type / for commands… (Enter to send, Shift+Enter for a new line)', thinking: 'Murasame is thinking', code: 'The code is ready. It is in the log, open LOG to read it.', table: 'I put the table in the log. Open LOG to see it.', failed: 'Ugh… I could not finish: ', stopped: '…Very well, I will stop here.', notice: '(Full details are in the log.)', log: 'Backlog', close: 'Close', thought: 'Full reasoning', toolOutput: 'Tool output', openLog: 'Open log', empty: 'No dialogue yet.', galgame: 'Galgame Mode', normal: 'Normal Mode' },
+    ja: { name: 'ムラサメ', you: 'あなた', inputPlaceholder: 'ムラサメに頼みごとを入力、または / でコマンド…（Enter 送信、Shift+Enter 改行）', thinking: 'ムラサメが考え中', code: 'コードは書き上げたぞ。ログに置いておいたから、LOG で見るがよい。', table: '表はログに置いておいた。LOG で確かめるがよい。', failed: 'むぅ……やり遂げられなかった：', stopped: '……うむ、ここで止めておこう。', notice: '（詳細はログに残しておいた）', log: 'バックログ', close: '閉じる', thought: '思考の全文', toolOutput: 'ツール出力', openLog: 'ログを見る', empty: 'まだ会話はない。', galgame: 'ノベルモード', normal: '通常モード' },
+  };
+
+  let host = null; // callbacks supplied by desktop.js
+  const lang = () => (TEXT[host?.getLanguage()] ? host.getLanguage() : 'zh');
+  const text = (key) => TEXT[lang()][key];
+
+  const state = {
+    enabled: false,
+    queue: [], // lines of the current turn, in display order
+    index: -1,
+    typing: false,
+    awaiting: false, // the reader asked for the next line before it arrived
+    auto: false,
+    skip: false,
+    hidden: false,
+    running: false,
+    inputMode: false,
+    log: [],
+    // streaming bookkeeping
+    buffer: '',
+    committed: false,
+    composer: new script.SegmentComposer(),
+    pendingTools: [],
+    activity: '',
+  };
+  let typeTimer = null;
+  let advanceTimer = null;
+  let fgPath = '';
+  let stage;
+  const $ = (selector) => stage.querySelector(selector);
+
+  function imageUrl(file) {
+    return `file:///${nodePath.join(fgPath, file).replace(/\\/g, '/').replace(/^\//, '')}`;
+  }
+
+  function buildStage() {
+    stage = document.createElement('div');
+    stage.id = 'galgame-stage';
+    stage.className = 'galgame-stage';
+    stage.hidden = true;
+    stage.tabIndex = -1;
+    stage.innerHTML = `
+      <div class="gal-bg" aria-hidden="true"></div>
+      <div class="gal-sprite" aria-hidden="true">${canvasMarkup()}</div>
+      <div class="gal-window">
+        <div class="gal-portrait" aria-hidden="true">${canvasMarkup()}</div>
+        <div class="gal-textbox">
+          <div class="gal-name"></div>
+          <div class="gal-text" aria-live="polite"></div>
+          <form class="gal-input" hidden><textarea rows="3" spellcheck="false"></textarea></form>
+          <div class="gal-activity" hidden></div>
+          <button type="button" class="gal-extra" hidden></button>
+          <span class="gal-next" aria-hidden="true">✿</span>
+        </div>
+        <span class="gal-corner gal-corner-left" aria-hidden="true"></span>
+        <span class="gal-corner gal-corner-right" aria-hidden="true"></span>
+      </div>
+      <div class="gal-controls">
+        <button type="button" data-gal="log">LOG</button>
+        <button type="button" data-gal="auto" aria-pressed="false">AUTO</button>
+        <button type="button" data-gal="skip" aria-pressed="false">SKIP</button>
+        <button type="button" data-gal="hide">HIDE</button>
+        <button type="button" data-gal="stop" hidden>STOP</button>
+      </div>
+      <section class="gal-log" hidden>
+        <div class="gal-log-heading"><b></b><button type="button" data-gal="close-log"></button></div>
+        <div class="gal-log-list"></div>
+      </section>`;
+    document.getElementById('agent').append(stage);
+  }
+
+  function canvasMarkup() {
+    return '<div class="gal-canvas"><img class="gal-body" alt=""><img class="gal-face" alt=""><img class="gal-blush" alt=""><img class="gal-hair" alt=""></div>';
+  }
+
+  function setupSprites() {
+    try {
+      fgPath = ipcRenderer.sendSync('get-fgimages-path');
+      const costume = COSTUMES[ipcRenderer.sendSync('get-costume')] || COSTUMES.sword;
+      for (const canvas of stage.querySelectorAll('.gal-canvas')) {
+        const place = (img, file, x, y) => { img.src = imageUrl(file); img.style.left = `${x}px`; img.style.top = `${y}px`; };
+        place(canvas.querySelector('.gal-body'), costume.body, costume.x, costume.y);
+        place(canvas.querySelector('.gal-blush'), 'ムラサメa_1958.png', 1705, 2122);
+        place(canvas.querySelector('.gal-hair'), 'ムラサメa_1273.png', 1669, 2053);
+      }
+      setFace('smile');
+    } catch { stage.classList.add('no-sprite'); }
+  }
+
+  function setFace(face) {
+    const [file, x, y] = FACES[face] || FACES.base;
+    for (const canvas of stage.querySelectorAll('.gal-canvas')) {
+      const img = canvas.querySelector('.gal-face');
+      if (img.dataset.face !== face) {
+        img.dataset.face = face;
+        img.src = imageUrl(file);
+        img.style.left = `${x}px`;
+        img.style.top = `${y}px`;
+      }
+      canvas.querySelector('.gal-blush').hidden = !BLUSH_FACES.has(face);
+    }
+  }
+
+  function layoutSprites() {
+    const sprite = $('.gal-sprite');
+    const { width, height } = sprite.getBoundingClientRect();
+    if (width && height) {
+      const scale = height / SPRITE_VISIBLE_HEIGHT;
+      const x = width / 2 - SPRITE_CENTER_X * scale;
+      const y = height * 0.02 - SPRITE_TOP * scale;
+      sprite.firstElementChild.style.transform = `translate(${x}px, ${y}px) scale(${scale})`;
+    }
+    const portrait = $('.gal-portrait');
+    const box = portrait.getBoundingClientRect();
+    if (box.width) {
+      const scale = box.width / PORTRAIT_CENTER.width;
+      portrait.firstElementChild.style.transform = `translate(${box.width / 2 - PORTRAIT_CENTER.x * scale}px, ${box.height * 0.5 - PORTRAIT_CENTER.y * scale}px) scale(${scale})`;
+    }
+  }
+
+  // ---------- line queue ----------
+
+  function makeLine(line) {
+    return { speaker: 'murasame', face: 'base', ...line };
+  }
+
+  function enqueue(line) {
+    const entry = makeLine(line);
+    state.queue.push(entry);
+    state.log.push(entry);
+    if (state.enabled && !$('.gal-log').hidden) renderLog();
+    if (state.awaiting) { state.awaiting = false; showLine(state.queue.length - 1); }
+  }
+
+  function enqueueSpeech(segments, context = 'answer') {
+    for (const segment of segments) {
+      if (segment.kind === 'block') {
+        const line = text(segment.blockKind === 'table' ? 'table' : 'code');
+        enqueue({ text: line, face: 'smirk', extra: { kind: 'markdown', content: segment.markdown } });
+      } else {
+        for (const page of script.toPages(segment.text)) enqueue({ text: page, face: script.pickFace(page, context) });
+      }
+    }
+  }
+
+  function flushTools() {
+    if (!state.pendingTools.length) return;
+    const summary = script.summarizeTools(state.pendingTools, lang());
+    const details = state.pendingTools.map((tool) => `${tool.ok ? '✓' : '✕'} ${tool.name}${tool.target ? ` · ${tool.target}` : ''}\n${tool.result || ''}`).join('\n\n');
+    const failed = state.pendingTools.some((tool) => !tool.ok);
+    state.pendingTools = [];
+    enqueue({ speaker: 'narrator', text: summary, face: failed ? 'troubled' : 'serious', extra: { kind: 'text', content: details, label: text('toolOutput') } });
+  }
+
+  function speakerName(line) {
+    if (line.speaker === 'murasame') return `【${text('name')}】`;
+    if (line.speaker === 'user') return `【${text('you')}】`;
+    return '';
+  }
+
+  function showLine(index) {
+    clearTimers();
+    state.index = index;
+    state.inputMode = false;
+    const line = state.queue[index];
+    setInputVisible(false);
+    $('.gal-activity').hidden = true;
+    $('.gal-name').textContent = speakerName(line);
+    $('.gal-textbox').classList.toggle('narration', line.speaker === 'narrator');
+    if (line.speaker !== 'user') setFace(line.face);
+    const extra = $('.gal-extra');
+    extra.hidden = !line.extra;
+    extra.textContent = text('openLog');
+    const body = line.speaker === 'murasame' || line.speaker === 'user' ? `「${line.text}」` : line.text;
+    typeText(body);
+  }
+
+  function typeText(body) {
+    const target = $('.gal-text');
+    const chars = Array.from(body);
+    let shown = 0;
+    state.typing = true;
+    $('.gal-next').hidden = true;
+    target.textContent = '';
+    const step = () => {
+      shown += state.skip ? chars.length : 1;
+      target.textContent = chars.slice(0, shown).join('');
+      if (shown >= chars.length) finishTyping();
+    };
+    if (state.skip) step();
+    else typeTimer = setInterval(step, 28);
+  }
+
+  function finishTyping() {
+    clearInterval(typeTimer);
+    typeTimer = null;
+    const line = state.queue[state.index];
+    if (line && state.typing) $('.gal-text').textContent = line.speaker === 'murasame' || line.speaker === 'user' ? `「${line.text}」` : line.text;
+    state.typing = false;
+    $('.gal-next').hidden = false;
+    scheduleAutoAdvance();
+  }
+
+  function scheduleAutoAdvance() {
+    clearTimeout(advanceTimer);
+    if (state.typing || state.inputMode || state.hidden || !$('.gal-log').hidden) return;
+    const hasNext = state.index + 1 < state.queue.length;
+    if (state.skip) {
+      if (hasNext) advanceTimer = setTimeout(advance, 70);
+      else setSkip(false);
+      return;
+    }
+    if (!state.auto) return;
+    if (!hasNext && !state.running) return; // let the reader take over at the end
+    const length = script.textWidth(state.queue[state.index]?.text || '');
+    advanceTimer = setTimeout(advance, Math.min(7000, 1300 + length * 55));
+  }
+
+  function clearTimers() {
+    clearInterval(typeTimer); typeTimer = null;
+    clearTimeout(advanceTimer); advanceTimer = null;
+  }
+
+  function advance() {
+    if (!state.enabled) return;
+    if (state.hidden) { setHidden(false); return; }
+    if (state.typing) { finishTyping(); return; }
+    if (state.inputMode) return;
+    if (state.index + 1 < state.queue.length) { showLine(state.index + 1); return; }
+    if (state.running) { showThinking(); return; }
+    showInput();
+  }
+
+  function showThinking() {
+    clearTimers();
+    state.awaiting = true;
+    state.inputMode = false;
+    setInputVisible(false);
+    $('.gal-name').textContent = `【${text('name')}】`;
+    $('.gal-textbox').classList.remove('narration');
+    $('.gal-text').innerHTML = '<span class="gal-dots">「<i>…</i><i>…</i>」</span>';
+    $('.gal-extra').hidden = true;
+    $('.gal-next').hidden = true;
+    updateActivity();
+    setFace('serious');
+  }
+
+  function updateActivity() {
+    const activity = $('.gal-activity');
+    activity.hidden = !state.awaiting || !state.running;
+    activity.textContent = state.activity ? `${text('thinking')} · ${state.activity}` : `${text('thinking')}…`;
+  }
+
+  function showInput() {
+    clearTimers();
+    state.awaiting = false;
+    state.inputMode = true;
+    if (state.skip) setSkip(false);
+    $('.gal-name').textContent = `【${text('you')}】`;
+    $('.gal-textbox').classList.remove('narration');
+    $('.gal-text').textContent = '';
+    $('.gal-extra').hidden = true;
+    $('.gal-next').hidden = true;
+    $('.gal-activity').hidden = true;
+    setInputVisible(true);
+    const textarea = $('.gal-input textarea');
+    textarea.placeholder = text('inputPlaceholder');
+    if (state.enabled && document.getElementById('agent').classList.contains('active')) textarea.focus();
+  }
+
+  function setInputVisible(visible) {
+    $('.gal-input').hidden = !visible;
+    $('.gal-text').hidden = visible;
+    stage.classList.toggle('input-mode', visible);
+  }
+
+  // ---------- controls ----------
+
+  function setAuto(on) {
+    state.auto = on;
+    $('[data-gal="auto"]').setAttribute('aria-pressed', String(on));
+    if (on) { setSkip(false); if (!state.typing && !state.inputMode) (state.index + 1 < state.queue.length ? advance() : scheduleAutoAdvance()); }
+    else clearTimeout(advanceTimer);
+  }
+
+  function setSkip(on) {
+    state.skip = on;
+    $('[data-gal="skip"]').setAttribute('aria-pressed', String(on));
+    if (on) { state.auto = false; $('[data-gal="auto"]').setAttribute('aria-pressed', 'false'); if (state.typing) finishTyping(); else scheduleAutoAdvance(); }
+  }
+
+  function setHidden(on) {
+    state.hidden = on;
+    stage.classList.toggle('ui-hidden', on);
+    if (!on) scheduleAutoAdvance();
+    else clearTimeout(advanceTimer);
+  }
+
+  function openLog(focusEntry = null) {
+    clearTimeout(advanceTimer);
+    $('.gal-log').hidden = false;
+    renderLog();
+    const list = $('.gal-log-list');
+    const target = focusEntry ? list.children[state.log.indexOf(focusEntry)] : null;
+    if (target) { target.scrollIntoView({ block: 'center' }); target.querySelector('details')?.setAttribute('open', ''); }
+    else list.scrollTop = list.scrollHeight;
+    $('[data-gal="close-log"]').focus();
+  }
+
+  function closeLog() {
+    $('.gal-log').hidden = true;
+    stage.focus();
+    if (state.inputMode) $('.gal-input textarea').focus();
+    scheduleAutoAdvance();
+  }
+
+  function renderLog() {
+    $('.gal-log-heading b').textContent = text('log');
+    $('[data-gal="close-log"]').textContent = `${text('close')} ✕`;
+    const list = $('.gal-log-list');
+    list.replaceChildren();
+    if (!state.log.length) {
+      const empty = document.createElement('p');
+      empty.className = 'gal-log-empty';
+      empty.textContent = text('empty');
+      list.append(empty);
+      return;
+    }
+    for (const entry of state.log) {
+      const item = document.createElement('article');
+      item.className = `gal-log-entry ${entry.speaker}`;
+      const name = speakerName(entry);
+      if (name) { const b = document.createElement('b'); b.textContent = name; item.append(b); }
+      if (entry.text) {
+        const p = document.createElement('p');
+        p.textContent = entry.speaker === 'narrator' ? entry.text : `「${entry.text}」`;
+        item.append(p);
+      }
+      if (entry.extra?.kind === 'markdown' && !entry.extra.label) {
+        const body = document.createElement('div');
+        body.className = 'gal-log-markdown';
+        window.renderMurasameMarkdown(body, entry.extra.content);
+        item.append(body);
+      } else if (entry.extra) {
+        const details = document.createElement('details');
+        const summary = document.createElement('summary');
+        summary.textContent = entry.extra.label || text('toolOutput');
+        details.append(summary);
+        if (entry.extra.kind === 'markdown') {
+          const body = document.createElement('div');
+          body.className = 'gal-log-markdown';
+          window.renderMurasameMarkdown(body, entry.extra.content);
+          details.append(body);
+        } else {
+          const pre = document.createElement('pre');
+          pre.textContent = entry.extra.content;
+          details.append(pre);
+        }
+        item.append(details);
+      }
+      list.append(item);
+    }
+  }
+
+  function submitInput() {
+    const textarea = $('.gal-input textarea');
+    const value = textarea.value.trim();
+    if (!value) return;
+    textarea.value = '';
+    host.submitPrompt(value);
+  }
+
+  function bindEvents() {
+    stage.addEventListener('click', (event) => {
+      if (event.target.closest('.gal-controls, .gal-log, .gal-input, .gal-extra')) return;
+      advance();
+    });
+    stage.addEventListener('contextmenu', (event) => {
+      event.preventDefault();
+      if (!$('.gal-log').hidden) closeLog();
+      else setHidden(!state.hidden);
+    });
+    stage.addEventListener('wheel', (event) => {
+      if (!$('.gal-log').hidden || event.target.closest('.gal-input')) return;
+      if (event.deltaY < 0) openLog();
+      else advance();
+    }, { passive: true });
+    $('.gal-controls').addEventListener('click', (event) => {
+      const action = event.target.closest('button')?.dataset.gal;
+      if (action === 'log') openLog();
+      if (action === 'auto') setAuto(!state.auto);
+      if (action === 'skip') setSkip(!state.skip);
+      if (action === 'hide') setHidden(true);
+      if (action === 'stop') document.getElementById('stop-agent').click();
+    });
+    $('[data-gal="close-log"]').addEventListener('click', closeLog);
+    $('.gal-extra').addEventListener('click', () => openLog(state.queue[state.index]));
+    const textarea = $('.gal-input textarea');
+    $('.gal-input').addEventListener('submit', (event) => { event.preventDefault(); submitInput(); });
+    textarea.addEventListener('keydown', (event) => {
+      if (event.key === 'Enter' && !event.shiftKey && !event.isComposing) { event.preventDefault(); submitInput(); }
+    });
+    document.addEventListener('keydown', (event) => {
+      if (!state.enabled || stage.hidden || !document.getElementById('agent').classList.contains('active')) return;
+      if (document.querySelector('dialog[open]') || event.target.closest?.('textarea, input, select, .app-menu, .background-menu')) return;
+      if (event.ctrlKey || event.metaKey || event.altKey) {
+        if (event.key === 'Control' && !state.inputMode && !event.repeat) setSkip(true);
+        return;
+      }
+      if (!$('.gal-log').hidden) { if (event.key === 'Escape') { event.preventDefault(); closeLog(); } return; }
+      if (['Enter', ' ', 'ArrowDown', 'PageDown'].includes(event.key)) { event.preventDefault(); advance(); }
+      else if (event.key === 'ArrowUp' || event.key === 'PageUp') { event.preventDefault(); openLog(); }
+      else if (event.key === 'Escape' && state.hidden) setHidden(false);
+    });
+    document.addEventListener('keyup', (event) => { if (event.key === 'Control' && state.skip) setSkip(false); });
+    new ResizeObserver(layoutSprites).observe(stage);
+  }
+
+  // ---------- agent integration ----------
+
+  function resetTurnStream() {
+    state.buffer = '';
+    state.committed = false;
+    state.composer = new script.SegmentComposer();
+  }
+
+  function settleBuffer(asThought) {
+    if (state.committed) { enqueueSpeech(state.composer.flush()); resetTurnStream(); return; }
+    const raw = state.buffer;
+    resetTurnStream();
+    if (!raw.trim()) return;
+    if (asThought) {
+      const line = script.compressThought(raw);
+      if (line) enqueue({ text: line, face: script.pickFace(line, 'thought'), extra: { kind: 'markdown', content: raw, label: text('thought') } });
+    } else {
+      const composer = new script.SegmentComposer();
+      enqueueSpeech([...composer.push(raw), ...composer.flush()]);
+    }
+  }
+
+  const galgame = {
+    attach(callbacks) {
+      host = callbacks;
+      buildStage();
+      setupSprites();
+      bindEvents();
+      showInput();
+    },
+
+    setEnabled(enabled) {
+      state.enabled = enabled;
+      stage.hidden = !enabled;
+      document.getElementById('agent').classList.toggle('galgame-active', enabled);
+      const toggle = document.getElementById('galgame-toggle');
+      toggle.textContent = enabled ? text('normal') : text('galgame');
+      toggle.setAttribute('aria-pressed', String(enabled));
+      if (!enabled) { clearTimers(); setSkip(false); return; }
+      requestAnimationFrame(layoutSprites);
+      if (state.inputMode) showInput();
+      else if (state.awaiting) showThinking();
+      else if (state.index >= 0 && state.queue[state.index]) showLine(state.index);
+      else advance();
+    },
+
+    isEnabled: () => state.enabled,
+
+    refreshLanguage() {
+      if (!stage) return;
+      const toggle = document.getElementById('galgame-toggle');
+      toggle.textContent = state.enabled ? text('normal') : text('galgame');
+      if (state.inputMode) $('.gal-input textarea').placeholder = text('inputPlaceholder');
+      if (!$('.gal-log').hidden) renderLog();
+    },
+
+    onUserPrompt(task) {
+      state.queue = [];
+      state.index = -1;
+      state.running = true;
+      state.activity = '';
+      state.pendingTools = [];
+      resetTurnStream();
+      $('[data-gal="stop"]').hidden = false;
+      state.log.push(makeLine({ speaker: 'user', text: task }));
+      if (state.enabled) showThinking();
+      else state.awaiting = true;
+    },
+
+    onAgentEvent(data) {
+      if (data.type === 'text') {
+        flushTools();
+        state.buffer += data.delta;
+        if (state.committed) enqueueSpeech(state.composer.push(data.delta));
+        else if (state.buffer.length > 360) {
+          // Long text is almost certainly the final answer: start showing it while it streams.
+          state.committed = true;
+          enqueueSpeech(state.composer.push(state.buffer));
+        }
+      } else if (data.type === 'action') {
+        settleBuffer(true);
+        state.activity = script.compressThought(data.title);
+      } else if (data.type === 'tool') {
+        state.pendingTools.push(data);
+        state.activity = script.describeTool(data, lang());
+      } else if (data.type === 'done') {
+        settleBuffer(false);
+        flushTools();
+        state.running = false;
+        $('[data-gal="stop"]').hidden = true;
+        if (data.error) {
+          const stopped = /abort/i.test(data.error);
+          enqueue({ text: stopped ? text('stopped') : `${text('failed')}${host.translate(data.error)}`, face: 'troubled' });
+        }
+        if (state.awaiting) { state.awaiting = false; if (state.enabled) showInput(); }
+        else if (state.enabled && !state.typing) scheduleAutoAdvance();
+      }
+      if (state.enabled && state.awaiting) updateActivity();
+    },
+
+    onNotice(message, isError) {
+      const lines = String(message).split('\n');
+      const first = lines[0].trim();
+      const long = lines.length > 1;
+      state.log.push(makeLine({ speaker: 'narrator', text: long ? `${first} ${text('notice')}` : first, extra: long ? { kind: 'text', content: message, label: first } : null }));
+      if (!state.enabled || state.running) return;
+      // Commands run while idle: show the notice, then return to the input box on click.
+      state.queue = [state.log[state.log.length - 1]];
+      state.queue[0].face = isError ? 'troubled' : 'base';
+      showLine(0);
+    },
+
+    onSessionRendered(messages) {
+      clearTimers();
+      state.log = [];
+      for (const message of messages) {
+        if (message.type === 'tool') {
+          state.log.push(makeLine({ speaker: 'narrator', text: `（${message.name}）`, extra: { kind: 'text', content: message.content, label: text('toolOutput') } }));
+        } else if (message.type === 'action') {
+          if (message.content) state.log.push(makeLine({ text: script.compressThought(message.content), extra: { kind: 'markdown', content: message.content, label: text('thought') } }));
+        } else if (message.content) {
+          state.log.push(makeLine(message.role === 'user' ? { speaker: 'user', text: message.content } : { text: '', extra: { kind: 'markdown', content: message.content } }));
+        }
+      }
+      if (state.running) return;
+      state.queue = [];
+      state.index = -1;
+      if (stage) showInput();
+    },
+  };
+
+  window.galgame = galgame;
+})();

@@ -167,6 +167,7 @@ function renderSession(messages) {
     }
     conversation.append(hint);
   }
+  window.galgame?.onSessionRendered(messages);
 }
 
 async function refreshWorkspace() {
@@ -249,6 +250,7 @@ function openMenu() {
 function showNotice(message, isError = false) {
   const bubble = appendBubble('assistant', t(message));
   if (isError) bubble.classList.add('error');
+  window.galgame?.onNotice(t(message), isError);
   return bubble;
 }
 
@@ -536,12 +538,27 @@ async function initializeAppearance() {
   applyBackground(backgroundUrl);
   updateBackgroundSelection(background);
   document.getElementById('welcome-avatar').src = await ipcRenderer.invoke('get-avatar-url');
+  window.galgame.setEnabled(preferences.conversationMode === 'galgame');
 }
+
+window.galgame.attach({
+  getLanguage: () => uiLanguage,
+  translate: (message) => t(message),
+  submitPrompt: (task) => { prompt.value = task; document.getElementById('prompt-form').requestSubmit(); },
+});
+document.getElementById('galgame-toggle').addEventListener('click', async () => {
+  const enabled = !window.galgame.isEnabled();
+  window.galgame.setEnabled(enabled);
+  if (!enabled) prompt.focus();
+  try { await ipcRenderer.invoke('set-desktop-preference', 'conversationMode', enabled ? 'galgame' : 'normal'); }
+  catch (error) { showNotice(error.message, true); }
+});
 
 document.getElementById('ui-language').addEventListener('change', async (event) => {
   uiLanguage = event.target.value;
   await ipcRenderer.invoke('set-desktop-preference', 'uiLanguage', uiLanguage);
   translateWorkbench();
+  window.galgame.refreshLanguage();
 });
 function updateCodeOpacityControl() {
   document.documentElement.style.setProperty('--code-editor-opacity', String(codeOpacity));
@@ -774,6 +791,7 @@ document.getElementById('prompt-form').addEventListener('submit', async (event) 
   const task = prompt.value.trim();
   prompt.value = '';
   appendBubble('user', task);
+  window.galgame?.onUserPrompt(task);
   currentAnswer = appendBubble('assistant', t('丛雨正在思考…'));
   try {
     const result = await ipcRenderer.invoke('run-murasame', task);
@@ -788,6 +806,7 @@ document.getElementById('prompt-form').addEventListener('submit', async (event) 
 });
 document.getElementById('stop-agent').addEventListener('click', () => { agentStopRequested = true; status.textContent = t('正在停止…'); ipcRenderer.send('stop-agent'); });
 ipcRenderer.on('agent-event', (_event, data) => {
+  window.galgame?.onAgentEvent(data);
   if (data.type === 'text') {
     if (currentAnswer?.dataset.rawMarkdown === t('丛雨正在思考…')) updateAssistantMarkdown(currentAnswer, '');
     if (currentAnswer) updateAssistantMarkdown(currentAnswer, `${currentAnswer.dataset.rawMarkdown ?? ''}${data.delta}`);

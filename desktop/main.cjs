@@ -463,11 +463,13 @@ ipcMain.handle('get-desktop-preferences', () => ({
   detailLevel: config.get('detailLevel', 'all'),
   background: config.get('background', null),
   codeOpacity: config.get('codeOpacity', 0.82),
+  conversationMode: config.get('conversationMode', 'normal'),
 }));
 ipcMain.handle('set-desktop-preference', (_event, key, value) => {
   if (key === 'theme' && ['light', 'dark'].includes(value)) config.set(key, value);
   if (key === 'detailLevel' && ['off', 'command', 'threeLines', 'all'].includes(value)) config.set(key, value);
   if (key === 'uiLanguage' && ['zh', 'en', 'ja'].includes(value)) { config.set(key, value); refreshWorkbenchMenu(); }
+  if (key === 'conversationMode' && ['normal', 'galgame'].includes(value)) config.set(key, value);
   if (key === 'codeOpacity' && Number.isFinite(value) && value >= 0.2 && value <= 1) config.set(key, value);
   return true;
 });
