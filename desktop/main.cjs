@@ -95,8 +95,18 @@ function refreshWorkbenchMenu() {
       { role: 'undo', label: t('撤销') }, { role: 'redo', label: t('重做') }, { type: 'separator' },
       { role: 'cut', label: t('剪切') }, { role: 'copy', label: t('复制') }, { role: 'paste', label: t('粘贴') }, { role: 'selectAll', label: t('全选') },
     ] },
-    { label: t('视图'), submenu: [ { role: 'reload', label: t('重新加载') }, { role: 'toggleDevTools', label: t('开发者工具') } ] },
-    { label: t('窗口'), submenu: [ { role: 'minimize', label: t('最小化') }, { role: 'close', label: t('关闭窗口') } ] },
+    { label: t('视图'), submenu: [
+      { label: t('Galgame 模式'), type: 'checkbox', checked: config.get('conversationMode', 'normal') === 'galgame', accelerator: 'CmdOrCtrl+G', click: () => sendWorkbenchMenuAction('toggle-galgame') },
+      { label: t('背景设置…'), click: () => sendWorkbenchMenuAction('open-background') },
+      { type: 'separator' },
+      { role: 'reload', label: t('重新加载') }, { role: 'toggleDevTools', label: t('开发者工具') },
+    ] },
+    { label: t('窗口'), submenu: [
+      { label: t('收进桌宠'), click: minimizeToPet },
+      { label: t('隐藏到托盘'), click: minimizeToTray },
+      { type: 'separator' },
+      { role: 'minimize', label: t('最小化') }, { role: 'close', label: t('关闭窗口') },
+    ] },
   ];
   if (isMac) template.unshift({ label: app.name, submenu: [ { role: 'about' }, { type: 'separator' }, { role: 'hide' }, { role: 'hideOthers' }, { type: 'separator' }, { role: 'quit' } ] });
   Menu.setApplicationMenu(Menu.buildFromTemplate(template));
@@ -489,7 +499,7 @@ ipcMain.handle('set-desktop-preference', (_event, key, value) => {
   if (key === 'theme' && ['light', 'dark'].includes(value)) config.set(key, value);
   if (key === 'detailLevel' && ['off', 'command', 'threeLines', 'all'].includes(value)) config.set(key, value);
   if (key === 'uiLanguage' && ['zh', 'en', 'ja'].includes(value)) { config.set(key, value); refreshWorkbenchMenu(); }
-  if (key === 'conversationMode' && ['normal', 'galgame'].includes(value)) config.set(key, value);
+  if (key === 'conversationMode' && ['normal', 'galgame'].includes(value)) { config.set(key, value); refreshWorkbenchMenu(); }
   if (key === 'codeOpacity' && Number.isFinite(value) && value >= 0.2 && value <= 1) config.set(key, value);
   return true;
 });
@@ -954,8 +964,10 @@ ipcMain.handle('run-terminal', async (_event, command) => {
   });
 });
 ipcMain.on('stop-terminal', () => { terminalProcess?.kill(); });
-ipcMain.on('minimize-to-pet', () => { appWindow?.hide(); if (mainWindow) mainWindow.show(); else createWindow(); });
-ipcMain.on('minimize-to-tray', () => { appWindow?.hide(); mainWindow?.hide(); });
+function minimizeToPet() { appWindow?.hide(); if (mainWindow) mainWindow.show(); else createWindow(); }
+function minimizeToTray() { appWindow?.hide(); mainWindow?.hide(); }
+ipcMain.on('minimize-to-pet', minimizeToPet);
+ipcMain.on('minimize-to-tray', minimizeToTray);
 ipcMain.on('show-app', () => createAppWindow());
 ipcMain.on('stop-agent', () => currentAgentController?.abort());
 ipcMain.on('exit-application', () => app.quit());

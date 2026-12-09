@@ -37,7 +37,7 @@ const t = (key) => window.workbenchTranslate(uiLanguage, key);
 function translateWorkbench() {
   document.documentElement.lang = { zh: 'zh-CN', en: 'en', ja: 'ja' }[uiLanguage];
   document.title = t('丛雨code工作台');
-  const staticRoots = ['.topbar', '#app-menu', '#background-menu', '.workbench-nav', '.welcome', '.composer', '#change-review', '.file-sidebar', '.editor-panel > .panel-heading', '#file-editor', '#office-preview', '.terminal-heading', '#terminal-form', '.app-dialog'];
+  const staticRoots = ['#app-menu', '#background-menu', '.workbench-nav', '.welcome', '.composer', '#change-review', '.file-sidebar', '.editor-panel > .panel-heading', '#file-editor', '#office-preview', '.terminal-heading', '#terminal-form', '.app-dialog'];
   for (const selector of staticRoots) {
     document.querySelectorAll(selector).forEach((root) => {
       const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
@@ -233,12 +233,13 @@ function closeMenu(returnFocus = false) {
   document.getElementById('studio-settings').setAttribute('aria-expanded', 'false');
   if (returnFocus) document.getElementById('studio-settings').focus();
 }
-function closeBackgroundMenu(returnFocus = false) {
-  const menu = document.getElementById('background-menu');
-  if (menu.hidden) return;
-  menu.hidden = true;
-  document.getElementById('background-toggle').setAttribute('aria-expanded', 'false');
-  if (returnFocus) document.getElementById('background-toggle').focus();
+function closeBackgroundMenu() {
+  document.getElementById('background-menu').hidden = true;
+}
+function openBackgroundMenu() {
+  closeMenu();
+  document.getElementById('background-menu').hidden = false;
+  document.getElementById('code-opacity').focus();
 }
 
 function openMenu() {
@@ -546,13 +547,13 @@ window.galgame.attach({
   translate: (message) => t(message),
   submitPrompt: (task) => { prompt.value = task; document.getElementById('prompt-form').requestSubmit(); },
 });
-document.getElementById('galgame-toggle').addEventListener('click', async () => {
+async function toggleGalgame() {
   const enabled = !window.galgame.isEnabled();
   window.galgame.setEnabled(enabled);
   if (!enabled) prompt.focus();
   try { await ipcRenderer.invoke('set-desktop-preference', 'conversationMode', enabled ? 'galgame' : 'normal'); }
   catch (error) { showNotice(error.message, true); }
-});
+}
 
 document.getElementById('ui-language').addEventListener('change', async (event) => {
   uiLanguage = event.target.value;
@@ -633,6 +634,8 @@ async function saveOpenFile() {
 ipcRenderer.on('workbench-menu-action', (_event, action) => {
   if (action === 'open-folder') chooseWorkspace().catch((error) => showNotice(error.message, true));
   else if (action === 'open-settings') openMenu();
+  else if (action === 'open-background') openBackgroundMenu();
+  else if (action === 'toggle-galgame') { setPage('agent'); toggleGalgame(); }
   else if (action.startsWith('command:')) runCommand(action.slice(8)).catch((error) => showNotice(error.message, true));
 });
 appMenu.addEventListener('click', (event) => event.stopPropagation());
@@ -643,21 +646,14 @@ document.getElementById('studio-settings').addEventListener('click', () => {
 document.addEventListener('click', (event) => {
   if (!appMenu.hidden && !appMenu.contains(event.target) && !document.getElementById('studio-settings').contains(event.target)) closeMenu();
   const backgroundMenu = document.getElementById('background-menu');
-  if (!backgroundMenu.hidden && !backgroundMenu.contains(event.target) && !document.getElementById('background-toggle').contains(event.target)) closeBackgroundMenu();
+  if (!backgroundMenu.hidden && !backgroundMenu.contains(event.target)) closeBackgroundMenu();
 });
 document.addEventListener('keydown', (event) => {
   if (event.key !== 'Escape') return;
   if (!appMenu.hidden) { event.preventDefault(); closeMenu(true); }
-  if (!document.getElementById('background-menu').hidden) { event.preventDefault(); closeBackgroundMenu(true); }
+  if (!document.getElementById('background-menu').hidden) { event.preventDefault(); closeBackgroundMenu(); }
 });
 document.getElementById('background-menu').addEventListener('click', (event) => event.stopPropagation());
-document.getElementById('background-toggle').addEventListener('click', () => {
-  const menu = document.getElementById('background-menu');
-  if (menu.hidden) {
-    closeMenu(); menu.hidden = false; document.getElementById('background-toggle').setAttribute('aria-expanded', 'true');
-    document.getElementById('code-opacity').focus();
-  } else closeBackgroundMenu(true);
-});
 document.getElementById('theme-toggle').addEventListener('click', async () => {
   const theme = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark';
   applyTheme(theme);
@@ -720,8 +716,6 @@ document.addEventListener('keydown', (event) => {
   }
 });
 document.getElementById('workspace').addEventListener('click', () => chooseWorkspace().catch((error) => showNotice(error.message, true)));
-document.getElementById('pet-mode').addEventListener('click', () => ipcRenderer.send('minimize-to-pet'));
-document.getElementById('tray-mode').addEventListener('click', () => ipcRenderer.send('minimize-to-tray'));
 document.getElementById('new-session').addEventListener('click', async () => {
   try {
     await ipcRenderer.invoke('new-session');

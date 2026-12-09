@@ -57,9 +57,9 @@
   const PORTRAIT_CENTER = { x: 1850, y: 2150, width: 780 };
 
   const TEXT = {
-    zh: { name: '丛雨', you: '你', inputPlaceholder: '向丛雨下达任务，或输入 / 使用命令…（Enter 发送，Shift+Enter 换行）', thinking: '丛雨正在思考', code: '代码已经整理好了，放在记录里，打开 LOG 看看吧。', table: '表格放在记录里了，打开 LOG 看看吧。', failed: '呜……任务没能完成：', stopped: '……好，就先停在这里。', notice: '（详细内容已放进记录）', log: '对话记录', close: '关闭', thought: '思考全文', toolOutput: '工具输出', openLog: '查看记录', empty: '还没有对话记录。', galgame: 'Galgame 模式', normal: '普通模式', outfit: '换装', sword: '刀服', uniform: '制服', dress: '私服' },
-    en: { name: 'Murasame', you: 'You', inputPlaceholder: 'Give Murasame a task, or type / for commands… (Enter to send, Shift+Enter for a new line)', thinking: 'Murasame is thinking', code: 'The code is ready. It is in the log, open LOG to read it.', table: 'I put the table in the log. Open LOG to see it.', failed: 'Ugh… I could not finish: ', stopped: '…Very well, I will stop here.', notice: '(Full details are in the log.)', log: 'Backlog', close: 'Close', thought: 'Full reasoning', toolOutput: 'Tool output', openLog: 'Open log', empty: 'No dialogue yet.', galgame: 'Galgame Mode', normal: 'Normal Mode', outfit: 'Change outfit', sword: 'Shrine Outfit', uniform: 'School Uniform', dress: 'Casual Wear' },
-    ja: { name: 'ムラサメ', you: 'あなた', inputPlaceholder: 'ムラサメに頼みごとを入力、または / でコマンド…（Enter 送信、Shift+Enter 改行）', thinking: 'ムラサメが考え中', code: 'コードは書き上げたぞ。ログに置いておいたから、LOG で見るがよい。', table: '表はログに置いておいた。LOG で確かめるがよい。', failed: 'むぅ……やり遂げられなかった：', stopped: '……うむ、ここで止めておこう。', notice: '（詳細はログに残しておいた）', log: 'バックログ', close: '閉じる', thought: '思考の全文', toolOutput: 'ツール出力', openLog: 'ログを見る', empty: 'まだ会話はない。', galgame: 'ノベルモード', normal: '通常モード', outfit: '着替え', sword: '巫女服', uniform: '制服', dress: '私服' },
+    zh: { name: '丛雨', you: '你', inputPlaceholder: '向丛雨下达任务，或输入 / 使用命令…（Enter 发送，Shift+Enter 换行）', thinking: '丛雨正在思考', code: '代码已经整理好了，放在记录里，打开 LOG 看看吧。', table: '表格放在记录里了，打开 LOG 看看吧。', failed: '呜……任务没能完成：', stopped: '……好，就先停在这里。', notice: '（详细内容已放进记录）', log: '对话记录', close: '关闭', thought: '思考全文', toolOutput: '工具输出', openLog: '查看记录', empty: '还没有对话记录。', outfit: '换装', sword: '刀服', uniform: '制服', dress: '私服' },
+    en: { name: 'Murasame', you: 'You', inputPlaceholder: 'Give Murasame a task, or type / for commands… (Enter to send, Shift+Enter for a new line)', thinking: 'Murasame is thinking', code: 'The code is ready. It is in the log, open LOG to read it.', table: 'I put the table in the log. Open LOG to see it.', failed: 'Ugh… I could not finish: ', stopped: '…Very well, I will stop here.', notice: '(Full details are in the log.)', log: 'Backlog', close: 'Close', thought: 'Full reasoning', toolOutput: 'Tool output', openLog: 'Open log', empty: 'No dialogue yet.', outfit: 'Change outfit', sword: 'Shrine Outfit', uniform: 'School Uniform', dress: 'Casual Wear' },
+    ja: { name: 'ムラサメ', you: 'あなた', inputPlaceholder: 'ムラサメに頼みごとを入力、または / でコマンド…（Enter 送信、Shift+Enter 改行）', thinking: 'ムラサメが考え中', code: 'コードは書き上げたぞ。ログに置いておいたから、LOG で見るがよい。', table: '表はログに置いておいた。LOG で確かめるがよい。', failed: 'むぅ……やり遂げられなかった：', stopped: '……うむ、ここで止めておこう。', notice: '（詳細はログに残しておいた）', log: 'バックログ', close: '閉じる', thought: '思考の全文', toolOutput: 'ツール出力', openLog: 'ログを見る', empty: 'まだ会話はない。', outfit: '着替え', sword: '巫女服', uniform: '制服', dress: '私服' },
   };
 
   let host = null; // callbacks supplied by desktop.js
@@ -623,9 +623,6 @@
       state.enabled = enabled;
       stage.hidden = !enabled;
       document.getElementById('agent').classList.toggle('galgame-active', enabled);
-      const toggle = document.getElementById('galgame-toggle');
-      toggle.textContent = enabled ? text('normal') : text('galgame');
-      toggle.setAttribute('aria-pressed', String(enabled));
       if (!enabled) { clearTimers(); setSkip(false); setOutfitMenu(false); return; }
       requestAnimationFrame(layoutSprites);
       if (state.inputMode) showInput();
@@ -638,8 +635,6 @@
 
     refreshLanguage() {
       if (!stage) return;
-      const toggle = document.getElementById('galgame-toggle');
-      toggle.textContent = state.enabled ? text('normal') : text('galgame');
       if (state.inputMode) $('.gal-input textarea').placeholder = text('inputPlaceholder');
       renderOutfits();
       if (!$('.gal-log').hidden) renderLog();

@@ -1,5 +1,4 @@
 /* Galgame conversation mode (Yuzusoft-style scene: CG background, bust sprite, bottom text window). */
-#galgame-toggle[aria-pressed="true"] { border-color: var(--purple); color: var(--purple-strong); background: var(--surface-lavender); }
 
 #agent { position: relative; }
 #agent.galgame-active > :not(.galgame-stage) { visibility: hidden; }
