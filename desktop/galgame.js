@@ -569,7 +569,7 @@
     document.addEventListener('keydown', (event) => {
       if (!state.enabled || stage.hidden || !document.getElementById('agent').classList.contains('active')) return;
       if (!$('.gal-outfits').hidden) { if (event.key === 'Escape') { event.preventDefault(); setOutfitMenu(false); $('[data-gal="outfit"]').focus(); } return; }
-      if (document.querySelector('dialog[open]') || event.target.closest?.('textarea, input, select, .app-menu, .background-menu')) return;
+      if (document.querySelector('dialog[open]') || document.body.classList.contains('nav-open') || event.target.closest?.('textarea, input, select, .app-menu, .background-menu, .chapter-tab')) return;
       if (event.ctrlKey || event.metaKey || event.altKey) {
         if (event.key === 'Control' && !state.inputMode && !event.repeat) setSkip(true);
         return;

@@ -98,6 +98,7 @@ function refreshWorkbenchMenu() {
     { label: t('视图'), submenu: [
       { label: t('Galgame 模式'), type: 'checkbox', checked: config.get('conversationMode', 'normal') === 'galgame', accelerator: 'CmdOrCtrl+G', click: () => sendWorkbenchMenuAction('toggle-galgame') },
       { label: t('背景设置…'), click: () => sendWorkbenchMenuAction('open-background') },
+      { label: t('侧边栏'), accelerator: 'CmdOrCtrl+B', click: () => sendWorkbenchMenuAction('toggle-sidebar') },
       { type: 'separator' },
       { role: 'reload', label: t('重新加载') }, { role: 'toggleDevTools', label: t('开发者工具') },
     ] },

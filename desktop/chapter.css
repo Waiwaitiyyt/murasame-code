@@ -1,0 +1,99 @@
+/* Chapter tab and slide-out system menu.
+   The tab hangs from the top-left edge like a visual novel's chapter title and names the workspace;
+   clicking it slides the navigation drawer out from under it. */
+
+.chapter-tab {
+  --chapter-ink: #2c1a5c;
+  position: fixed;
+  z-index: 45;
+  top: 20px;
+  left: 0;
+  max-width: min(48vw, 520px);
+  height: 46px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 12px 0 28px;
+  border: 0;
+  border-radius: 0 24px 24px 0;
+  color: #fff;
+  background:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='54' height='46'%3E%3Cpath d='M11 7l1.5 4 4 1.5-4 1.5-1.5 4-1.5-4-4-1.5 4-1.5z' fill='%23c9b3ff' fill-opacity='.42'/%3E%3Cpath d='M38 27l1 2.6 2.6 1-2.6 1-1 2.6-1-2.6-2.6-1 2.6-1z' fill='%23e4d8ff' fill-opacity='.38'/%3E%3Ccircle cx='27' cy='12' r='1' fill='%23fff' fill-opacity='.35'/%3E%3Ccircle cx='47' cy='40' r='.8' fill='%23fff' fill-opacity='.3'/%3E%3C/svg%3E") 6px 0 / 54px 46px repeat,
+    linear-gradient(180deg, #7b5fd0 0%, #5e41b3 46%, #4a2e9b 54%, #563aa8 100%);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, .32),
+    inset 0 -2px 0 rgba(30, 10, 70, .35),
+    0 0 0 2px #fbd9c4,
+    0 0 0 4px #ee9a7c,
+    0 0 0 5px rgba(110, 44, 52, .45),
+    0 6px 16px rgba(30, 12, 40, .35);
+  font: 600 22px/1 Georgia, "Noto Serif CJK SC", "Source Han Serif SC", "Yu Mincho", "SimSun", serif;
+  letter-spacing: .03em;
+  text-shadow:
+    1px 1px 0 var(--chapter-ink), -1px -1px 0 var(--chapter-ink), 1px -1px 0 var(--chapter-ink), -1px 1px 0 var(--chapter-ink),
+    0 2px 0 var(--chapter-ink), 0 3px 6px rgba(20, 6, 40, .5);
+  transition: transform .2s ease, filter .2s ease;
+}
+.chapter-tab:hover { color: #fff; background-color: transparent; filter: brightness(1.08); transform: translateX(4px); }
+.chapter-tab:active { transform: translateX(2px); }
+.chapter-tab:focus-visible { outline: 2px solid #ffe0cf; outline-offset: 6px; }
+.chapter-title { min-width: 0; overflow: hidden; padding: 4px 0; text-overflow: ellipsis; white-space: nowrap; }
+.chapter-title:empty::before { content: "…"; }
+.chapter-curl {
+  width: 26px;
+  height: 26px;
+  flex: none;
+  fill: none;
+  stroke: #f4a37c;
+  stroke-width: 2.6;
+  stroke-linecap: round;
+  filter: drop-shadow(0 1px 0 rgba(60, 20, 30, .55));
+  transition: transform .3s ease;
+}
+.nav-open .chapter-curl { transform: rotate(-180deg); }
+
+/* Drawer */
+.workbench-nav {
+  position: fixed;
+  z-index: 40;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  width: 276px;
+  padding-top: 92px;
+  transform: translateX(-104%);
+  visibility: hidden;
+  box-shadow: 0 0 0 rgba(0, 0, 0, 0);
+  transition: transform .32s cubic-bezier(.2, .8, .2, 1), visibility 0s linear .32s, box-shadow .32s ease;
+}
+.nav-open .workbench-nav {
+  transform: none;
+  visibility: visible;
+  box-shadow: 12px 0 40px rgba(40, 20, 50, .22);
+  transition: transform .32s cubic-bezier(.2, .8, .2, 1), visibility 0s, box-shadow .32s ease;
+}
+.nav-scrim {
+  position: fixed;
+  z-index: 39;
+  inset: 0;
+  opacity: 0;
+  pointer-events: none;
+  background: rgba(36, 20, 44, .3);
+  backdrop-filter: blur(2px);
+  transition: opacity .3s ease;
+}
+.nav-open .nav-scrim { opacity: 1; pointer-events: auto; }
+
+/* Pages keep their top clear of the tab; the galgame scene runs full-bleed under it. */
+.welcome { margin-top: 84px; }
+.workbench-page, .terminal-page { padding-top: 84px; }
+
+@media (max-width: 760px) {
+  .chapter-tab { top: 14px; height: 40px; padding-left: 20px; font-size: 18px; }
+  .workbench-nav { width: min(276px, 86vw); padding-top: 78px; }
+  .welcome { margin-top: 70px; }
+  .workbench-page, .terminal-page { padding-top: 70px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .chapter-tab, .chapter-curl, .workbench-nav, .nav-scrim { transition: none; }
+}

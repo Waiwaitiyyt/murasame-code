@@ -8,6 +8,7 @@
   <link rel="stylesheet" href="workbench.css">
   <link rel="stylesheet" href="studio.css">
   <link rel="stylesheet" href="galgame.css">
+  <link rel="stylesheet" href="chapter.css">
   <link rel="stylesheet" href="../node_modules/superdoc/dist/style.css">
 </head>
 <body>
@@ -48,7 +49,12 @@
         <button class="command-row command-exit" data-command="/exit"><code>/exit</code><span>退出应用</span></button>
       </details>
   </aside>
-  <nav class="workbench-nav">
+  <button id="chapter-tab" class="chapter-tab" type="button" aria-controls="workbench-nav" aria-expanded="false">
+    <span id="chapter-title" class="chapter-title"></span>
+    <svg class="chapter-curl" viewBox="0 0 32 32" aria-hidden="true"><path d="M4 26c0-9 6-16 14-16 6 0 9 4 9 8s-3 7-7 7c-3.4 0-5.4-2.4-5.4-4.8 0-2 1.5-3.4 3.4-3.4 1.5 0 2.6 1 2.6 2.3"/><path d="M4 26c-1.2 1.4-1.2 3 .4 3.6"/></svg>
+  </button>
+  <div class="nav-scrim" aria-hidden="true"></div>
+  <nav id="workbench-nav" class="workbench-nav">
     <div class="nav-pages">
       <button class="tab active" data-page="agent" aria-current="page" title="对话"><svg class="nav-icon" aria-hidden="true"><use href="#icon-chat"></use></svg><span class="nav-label">对话</span></button>
       <button class="tab" data-page="files" title="文件"><svg class="nav-icon" aria-hidden="true"><use href="#icon-files"></use></svg><span class="nav-label">文件</span></button>
@@ -98,6 +104,7 @@
   <script src="workbench-i18n.cjs"></script>
   <script src="galgame-script.cjs"></script>
   <script src="galgame.js"></script>
+  <script src="workspace-name.cjs"></script>
   <script src="desktop.js"></script>
 </body>
 </html>

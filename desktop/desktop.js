@@ -71,7 +71,21 @@ function translateWorkbench() {
   syncNavAccessibility();
   updateSlashMenu();
 }
+const chapterTab = document.getElementById('chapter-tab');
+const isNavOpen = () => document.body.classList.contains('nav-open');
+// The left menu slides out from the chapter tab, like a game's system menu; it starts collapsed.
+function setNavOpen(open, returnFocus = false) {
+  document.body.classList.toggle('nav-open', open);
+  chapterTab.setAttribute('aria-expanded', String(open));
+  syncNavAccessibility();
+  if (open) { document.querySelector('.nav-pages .tab.active')?.focus(); return; }
+  closeMenu();
+  if (returnFocus) chapterTab.focus();
+}
 function syncNavAccessibility() {
+  const folder = document.getElementById('workspace-path').textContent;
+  chapterTab.setAttribute('aria-label', `${t('工作目录')}: ${folder} · ${t(isNavOpen() ? '关闭侧边栏' : '打开侧边栏')}`);
+  chapterTab.title = folder;
   const labels = { agent: '对话', files: '文件', terminal: '终端' };
   document.querySelectorAll('.nav-pages .tab').forEach((button) => {
     const label = t(labels[button.dataset.page]);
@@ -174,6 +188,7 @@ async function refreshWorkspace() {
   const folder = await ipcRenderer.invoke('get-workspace');
   const workspace = document.getElementById('workspace');
   document.getElementById('workspace-path').textContent = folder;
+  document.getElementById('chapter-title').textContent = window.workspaceName(folder);
   workspace.title = folder;
   syncNavAccessibility();
   document.getElementById('terminal-cwd').textContent = folder;
@@ -225,6 +240,7 @@ function setPage(pageId) {
     else tab.removeAttribute('aria-current');
   });
   if (pageId === 'files') refreshFiles();
+  if (isNavOpen()) setNavOpen(false);
 }
 
 function closeMenu(returnFocus = false) {
@@ -636,6 +652,7 @@ ipcRenderer.on('workbench-menu-action', (_event, action) => {
   else if (action === 'open-settings') openMenu();
   else if (action === 'open-background') openBackgroundMenu();
   else if (action === 'toggle-galgame') { setPage('agent'); toggleGalgame(); }
+  else if (action === 'toggle-sidebar') setNavOpen(!isNavOpen(), true);
   else if (action.startsWith('command:')) runCommand(action.slice(8)).catch((error) => showNotice(error.message, true));
 });
 appMenu.addEventListener('click', (event) => event.stopPropagation());
@@ -649,10 +666,13 @@ document.addEventListener('click', (event) => {
   if (!backgroundMenu.hidden && !backgroundMenu.contains(event.target)) closeBackgroundMenu();
 });
 document.addEventListener('keydown', (event) => {
-  if (event.key !== 'Escape') return;
-  if (!appMenu.hidden) { event.preventDefault(); closeMenu(true); }
-  if (!document.getElementById('background-menu').hidden) { event.preventDefault(); closeBackgroundMenu(); }
+  if (event.key !== 'Escape' || document.querySelector('dialog[open]')) return;
+  if (!appMenu.hidden) { event.preventDefault(); closeMenu(true); return; }
+  if (!document.getElementById('background-menu').hidden) { event.preventDefault(); closeBackgroundMenu(); return; }
+  if (isNavOpen()) { event.preventDefault(); setNavOpen(false, true); }
 });
+chapterTab.addEventListener('click', () => setNavOpen(!isNavOpen()));
+document.querySelector('.nav-scrim').addEventListener('click', () => setNavOpen(false));
 document.getElementById('background-menu').addEventListener('click', (event) => event.stopPropagation());
 document.getElementById('theme-toggle').addEventListener('click', async () => {
   const theme = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark';
@@ -749,6 +769,7 @@ document.getElementById('session-list').addEventListener('click', async (event) 
     if (select && id !== sessionState.activeId) {
       if (!await protectUnsavedFile()) return;
       await ipcRenderer.invoke('select-session', id); currentAnswer = null; await refreshSession();
+      setNavOpen(false);
     }
   } catch (error) { showNotice(error.message, true); }
 });
