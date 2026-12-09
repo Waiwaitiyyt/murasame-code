@@ -9,14 +9,11 @@
   <link rel="stylesheet" href="studio.css">
   <link rel="stylesheet" href="galgame.css">
   <link rel="stylesheet" href="chapter.css">
+  <link rel="stylesheet" href="yuzu.css">
   <link rel="stylesheet" href="../node_modules/superdoc/dist/style.css">
 </head>
 <body>
   <svg class="icon-defs" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
-    <symbol id="icon-chat" viewBox="0 0 24 24"><path d="M4 5.5h16v11H9l-5 3v-14Z"/><path d="M8 10h8M8 13h5"/></symbol>
-    <symbol id="icon-files" viewBox="0 0 24 24"><path d="M3.5 6h7l2 2h8v10.5h-17z"/><path d="M3.5 6V4.5h6"/></symbol>
-    <symbol id="icon-terminal" viewBox="0 0 24 24"><rect x="3.5" y="4.5" width="17" height="15" rx="2"/><path d="m7 9 3 3-3 3m5 0h5"/></symbol>
-    <symbol id="icon-settings" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M10 2.8h4l.6 2.1 2 1.1 2.1-.6 2 3.4-1.6 1.6v2.3l1.6 1.6-2 3.4-2.1-.6-2 1.1-.6 2.1h-4l-.6-2.1-2-1.1-2.1.6-2-3.4 1.6-1.6v-2.3L3.3 8.8l2-3.4 2.1.6 2-1.1z"/></symbol>
     <symbol id="icon-folder" viewBox="0 0 24 24"><path d="M3 6h6l2 2h10v10H3z"/></symbol>
   </svg>
   <aside id="background-menu" class="background-menu" role="dialog" aria-label="背景设置" hidden>
@@ -56,16 +53,16 @@
   <div class="nav-scrim" aria-hidden="true"></div>
   <nav id="workbench-nav" class="workbench-nav">
     <div class="nav-pages">
-      <button class="tab active" data-page="agent" aria-current="page" title="对话"><svg class="nav-icon" aria-hidden="true"><use href="#icon-chat"></use></svg><span class="nav-label">对话</span></button>
-      <button class="tab" data-page="files" title="文件"><svg class="nav-icon" aria-hidden="true"><use href="#icon-files"></use></svg><span class="nav-label">文件</span></button>
-      <button class="tab" data-page="terminal" title="终端"><svg class="nav-icon" aria-hidden="true"><use href="#icon-terminal"></use></svg><span class="nav-label">终端</span></button>
+      <button class="tab active" data-page="agent" aria-current="page" title="对话"><span class="nav-en" aria-hidden="true">Chat</span><span class="nav-label">对话</span></button>
+      <button class="tab" data-page="files" title="文件"><span class="nav-en" aria-hidden="true">Files</span><span class="nav-label">文件</span></button>
+      <button class="tab" data-page="terminal" title="终端"><span class="nav-en" aria-hidden="true">Terminal</span><span class="nav-label">终端</span></button>
     </div>
-    <div class="nav-workspace"><span class="workspace-label">工作目录</span><button id="workspace" title="选择目录"><svg class="nav-icon" aria-hidden="true"><use href="#icon-folder"></use></svg><span id="workspace-path">选择目录</span></button></div>
+    <div class="nav-workspace"><span class="workspace-label"><span class="nav-kicker" aria-hidden="true">Workspace</span><span>工作目录</span></span><button id="workspace" title="选择目录"><svg class="nav-icon" aria-hidden="true"><use href="#icon-folder"></use></svg><span id="workspace-path">选择目录</span></button></div>
     <section class="session-sidebar" aria-label="工作区会话">
-      <div class="session-sidebar-heading"><span>会话</span><button id="new-session" type="button" title="新建会话" aria-label="新建会话">+</button></div>
+      <div class="session-sidebar-heading"><span class="workspace-label"><span class="nav-kicker" aria-hidden="true">Save Data</span><span>会话</span></span><button id="new-session" type="button" title="新建会话" aria-label="新建会话">+</button></div>
       <div id="session-list" class="session-card-list"></div>
     </section>
-    <div class="nav-footer"><span class="nav-lore" aria-hidden="true">✿ <span>千恋＊万花</span></span><button id="studio-settings" type="button" aria-controls="app-menu" aria-expanded="false" title="工作台设置"><svg class="nav-icon" aria-hidden="true"><use href="#icon-settings"></use></svg><span class="nav-label">工作台设置</span></button></div>
+    <div class="nav-footer"><span class="nav-lore" aria-hidden="true">✿ <span>千恋＊万花</span></span><button id="studio-settings" type="button" aria-controls="app-menu" aria-expanded="false" title="工作台设置"><span class="nav-en" aria-hidden="true">Config</span><span class="nav-label">工作台设置</span></button></div>
   </nav>
   <main>
     <section id="agent" class="page active">
