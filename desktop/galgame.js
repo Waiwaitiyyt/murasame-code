@@ -5,20 +5,47 @@
   const script = window.galgameScript;
 
   // Sprite layers live on the original 3600×5100 canvas (same coordinates as the desktop pet).
-  const COSTUMES = {
-    sword: { body: 'ムラサメa_1950.png', x: 1099, y: 1763 },
-    uniform: { body: 'ムラサメa_1952.png', x: 1060, y: 1763 },
-    dress: { body: 'ムラサメa_1978.png', x: 1394, y: 1742 },
+  // Pose a is the turned three-quarter stance, pose b faces the reader head-on.
+  const POSES = {
+    a: {
+      costumes: {
+        sword: ['ムラサメa_1950.png', 1099, 1763],
+        uniform: ['ムラサメa_1952.png', 1060, 1763],
+        dress: ['ムラサメa_1978.png', 1394, 1742],
+      },
+      blush: ['ムラサメa_1958.png', 1705, 2122],
+      hair: ['ムラサメa_1273.png', 1669, 2053],
+    },
+    b: {
+      costumes: {
+        sword: ['ムラサメb_1715.png', 1046, 1762],
+        uniform: ['ムラサメb_1716.png', 1431, 1762],
+        dress: ['ムラサメb_1717.png', 1256, 1747],
+      },
+      blush: ['ムラサメb_1719.png', 1715, 2140],
+      hair: ['ムラサメb_1261.png', 1645, 2055],
+    },
   };
+  // Each expression lists the poses that have it; one missing from the current pose switches pose.
   const FACES = {
-    base: ['ムラサメa_1292.png', 1675, 2024], smile: ['ムラサメa_1316.png', 1673, 2031],
-    puzzled: ['ムラサメa_1337.png', 1677, 2024], surprised: ['ムラサメa_1368.png', 1675, 2016],
-    flustered: ['ムラサメa_1399.png', 1684, 2020], shy: ['ムラサメa_1455.png', 1682, 2039],
-    serious: ['ムラサメa_1548.png', 1681, 2028], troubled: ['ムラサメa_1596.png', 1685, 2045],
-    angry: ['ムラサメa_1620.png', 1686, 2032], smirk: ['ムラサメa_1644.png', 1678, 2042],
-    hehe: ['ムラサメa_1904.png', 1688, 2031],
+    base: { a: ['ムラサメa_1292.png', 1675, 2024], b: ['ムラサメb_1306.png', 1693, 2031] },
+    smile: { a: ['ムラサメa_1316.png', 1673, 2031], b: ['ムラサメb_1329.png', 1704, 2043] },
+    puzzled: { a: ['ムラサメa_1337.png', 1677, 2024] },
+    surprised: { a: ['ムラサメa_1368.png', 1675, 2016], b: ['ムラサメb_1376.png', 1694, 2024] },
+    flustered: { a: ['ムラサメa_1399.png', 1684, 2020] },
+    shy: { a: ['ムラサメa_1455.png', 1682, 2039], b: ['ムラサメb_1406.png', 1703, 2031] },
+    serious: { a: ['ムラサメa_1548.png', 1681, 2028], b: ['ムラサメb_1524.png', 1693, 2044] },
+    troubled: { a: ['ムラサメa_1596.png', 1685, 2045] },
+    angry: { a: ['ムラサメa_1620.png', 1686, 2032] },
+    smirk: { a: ['ムラサメa_1644.png', 1678, 2042] },
+    hehe: { a: ['ムラサメa_1904.png', 1688, 2031] },
+    sad: { b: ['ムラサメb_1429.png', 1709, 2017] },
+    sulky: { b: ['ムラサメb_1475.png', 1696, 2038] },
+    deadpan: { b: ['ムラサメb_1452.png', 1708, 2056] },
+    gentle: { b: ['ムラサメb_1352.png', 1702, 2041] },
+    pleading: { b: ['ムラサメb_1616.png', 1697, 2026] },
   };
-  const BLUSH_FACES = new Set(['shy', 'flustered']);
+  const BLUSH_FACES = new Set(['shy', 'flustered', 'pleading']);
   const SPRITE_CENTER_X = 1880;
   const SPRITE_TOP = 1730;
   const SPRITE_VISIBLE_HEIGHT = 1500; // head to waist fills the stage, like a bust shot
@@ -56,6 +83,7 @@
     composer: new script.SegmentComposer(),
     pendingTools: [],
     activity: '',
+    pose: 'b', // greet the reader face to face; each reply then alternates the pose
   };
   let typeTimer = null;
   let advanceTimer = null;
@@ -104,51 +132,62 @@
   }
 
   function canvasMarkup() {
-    return '<div class="gal-canvas"><img class="gal-body" alt=""><img class="gal-face" alt=""><img class="gal-blush" alt=""><img class="gal-hair" alt=""></div>';
+    return Object.keys(POSES).map((pose) => `<div class="gal-canvas" data-pose="${pose}"><img class="gal-body" alt=""><img class="gal-face" alt=""><img class="gal-blush" alt=""><img class="gal-hair" alt=""></div>`).join('');
+  }
+
+  function placeImage(img, [file, x, y]) {
+    img.src = imageUrl(file);
+    img.style.left = `${x}px`;
+    img.style.top = `${y}px`;
   }
 
   function setupSprites() {
     try {
       fgPath = ipcRenderer.sendSync('get-fgimages-path');
-      const costume = COSTUMES[ipcRenderer.sendSync('get-costume')] || COSTUMES.sword;
+      const costume = ipcRenderer.sendSync('get-costume');
       for (const canvas of stage.querySelectorAll('.gal-canvas')) {
-        const place = (img, file, x, y) => { img.src = imageUrl(file); img.style.left = `${x}px`; img.style.top = `${y}px`; };
-        place(canvas.querySelector('.gal-body'), costume.body, costume.x, costume.y);
-        place(canvas.querySelector('.gal-blush'), 'ムラサメa_1958.png', 1705, 2122);
-        place(canvas.querySelector('.gal-hair'), 'ムラサメa_1273.png', 1669, 2053);
+        const pose = POSES[canvas.dataset.pose];
+        placeImage(canvas.querySelector('.gal-body'), pose.costumes[costume] || pose.costumes.sword);
+        placeImage(canvas.querySelector('.gal-blush'), pose.blush);
+        placeImage(canvas.querySelector('.gal-hair'), pose.hair);
       }
       setFace('smile');
     } catch { stage.classList.add('no-sprite'); }
   }
 
+  // Shows an expression, keeping the current pose when it has that expression.
   function setFace(face) {
-    const [file, x, y] = FACES[face] || FACES.base;
+    const entry = FACES[face] || FACES.base;
+    const pose = entry[state.pose] ? state.pose : Object.keys(entry)[0];
+    state.pose = pose;
     for (const canvas of stage.querySelectorAll('.gal-canvas')) {
+      const active = canvas.dataset.pose === pose;
+      canvas.classList.toggle('off', !active);
+      if (!active) continue;
       const img = canvas.querySelector('.gal-face');
       if (img.dataset.face !== face) {
         img.dataset.face = face;
-        img.src = imageUrl(file);
-        img.style.left = `${x}px`;
-        img.style.top = `${y}px`;
+        placeImage(img, entry[pose]);
       }
       canvas.querySelector('.gal-blush').hidden = !BLUSH_FACES.has(face);
     }
   }
 
   function layoutSprites() {
+    const fit = (container, transform) => { for (const canvas of container.children) canvas.style.transform = transform; };
     const sprite = $('.gal-sprite');
     const { width, height } = sprite.getBoundingClientRect();
     if (width && height) {
       const scale = height / SPRITE_VISIBLE_HEIGHT;
       const x = width / 2 - SPRITE_CENTER_X * scale;
       const y = height * 0.02 - SPRITE_TOP * scale;
-      sprite.firstElementChild.style.transform = `translate(${x}px, ${y}px) scale(${scale})`;
+      fit(sprite, `translate(${x}px, ${y}px) scale(${scale})`);
     }
     const portrait = $('.gal-portrait');
     const box = portrait.getBoundingClientRect();
     if (box.width) {
       const scale = box.width / PORTRAIT_CENTER.width;
-      portrait.firstElementChild.style.transform = `translate(${box.width / 2 - PORTRAIT_CENTER.x * scale}px, ${box.height * 0.5 - PORTRAIT_CENTER.y * scale}px) scale(${scale})`;
+      fit(portrait, `translate(${box.width / 2 - PORTRAIT_CENTER.x * scale}px, ${box.height * 0.5 - PORTRAIT_CENTER.y * scale}px) scale(${scale})`);
     }
   }
 
@@ -556,6 +595,7 @@
       state.running = true;
       state.activity = '';
       state.pendingTools = [];
+      state.pose = state.pose === 'a' ? 'b' : 'a';
       resetTurnStream();
       $('[data-gal="stop"]').hidden = false;
       state.log.push(makeLine({ speaker: 'user', text: task }));

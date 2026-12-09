@@ -31,7 +31,8 @@
 }
 
 .gal-sprite { position: absolute; inset: 0; pointer-events: none; animation: gal-fade-in .45s ease both; }
-.gal-canvas { position: absolute; left: 0; top: 0; width: 3600px; height: 5100px; transform-origin: 0 0; }
+.gal-canvas { position: absolute; left: 0; top: 0; width: 3600px; height: 5100px; transform-origin: 0 0; transition: opacity .22s ease; }
+.gal-canvas.off { opacity: 0; }
 .gal-canvas img { position: absolute; display: block; max-width: none; }
 .gal-canvas img[hidden] { display: none; }
 .galgame-stage.no-sprite .gal-sprite, .galgame-stage.no-sprite .gal-portrait { display: none; }
@@ -204,4 +205,5 @@
 }
 @media (prefers-reduced-motion: reduce) {
   .gal-sprite, .gal-log, .gal-next, .gal-dots i { animation: none; }
+  .gal-canvas { transition: none; }
 }

@@ -61,3 +61,14 @@ test('faces follow the tone of the line', () => {
   assert.equal(script.pickFace('我看看', 'thought'), 'serious');
   assert.equal(script.pickFace('我看看'), 'base');
 });
+
+test('front-facing expressions are picked from their own cues', () => {
+  assert.equal(script.pickFace('可惜，这个版本不支持'), 'sad');
+  assert.equal(script.pickFace('真讨厌，又改需求'), 'sulky');
+  assert.equal(script.pickFace('真是的，主人又忘了保存'), 'deadpan');
+  assert.equal(script.pickFace('辛苦了，先休息一下吧'), 'gentle');
+  assert.equal(script.pickFace('拜托了，好不好嘛'), 'pleading');
+  assert.equal(script.pickFace('拜托，这样可以吗？'), 'pleading');
+  // Errors still win over softer tones.
+  assert.equal(script.pickFace('很遗憾，测试失败了'), 'troubled');
+});

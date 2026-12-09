@@ -195,13 +195,18 @@ function summarizeTools(tools, language) {
 
 const FACE_RULES = [
   ['troubled', /失败|错误|报错|抱歉|对不起|无法|不行|异常|error|fail|sorry|unable|cannot|can't|失敗|エラー|すまぬ|できぬ|できない/i],
+  ['sad', /遗憾|可惜|难过|伤心|寂寞|unfortunately|sadly|残念|悲しい|寂しい/i],
   ['angry', /可恶|生气|笨蛋|混蛋|バカ|ばか|怒|damn/i],
+  ['sulky', /讨厌|过分|不理你|むぅ|ずるい|ひどい|拗ね|no fair/i],
+  ['deadpan', /又来|真是的|无语|まったく|やれやれ|seriously/i],
   ['flustered', /别误会|才不是|べ、|別に|そ、そんな|不、不/],
   ['shy', /谢谢|喜欢|害羞|ありがと|好き|照れ|thank/i],
   ['hehe', /嘿嘿|呵呵|えへ|ふふ|hehe|haha/i],
   ['smirk', /哼|ふん|当然|当たり前|of course|hmph/i],
   ['surprised', /[哇诶咦]|えっ|なっ|なんと|what\?!|wow|竟然|居然/i],
+  ['gentle', /辛苦了|别担心|没关系|慢慢来|放心|お疲れ|心配するな|安心|don't worry|no worries|take your time/i],
   ['smile', /完成|搞定|好了|成功|通过|没问题|done|finished|success|pass|完了|できた|よし|大丈夫/i],
+  ['pleading', /拜托|求你|好不好|お願い|頼む/],
   ['puzzled', /[？?]/],
 ];
 
