@@ -237,9 +237,15 @@ function createWindow() {
   mainWindow.on('closed', () => { mainWindow = null; });
 }
 
+const COSTUMES = ['sword', 'uniform', 'dress'];
+
+// 桌宠右键菜单、托盘菜单和 galgame 模式共用同一个衣装设置
 function changeCostume(key) {
+  if (!COSTUMES.includes(key)) return;
   store.set('costume', key);
   if (mainWindow) mainWindow.webContents.send('pet-action', 'costume:' + key);
+  if (appWindow) appWindow.webContents.send('costume-changed', key);
+  refreshTray();
 }
 
 function getLanguage() {
@@ -442,6 +448,7 @@ ipcMain.on('toggle-click-through', (event, enable) => {
 ipcMain.on('get-platform', (event) => { event.returnValue = process.platform; });
 
 ipcMain.on('get-costume', (event) => { event.returnValue = store.get('costume', 'sword'); });
+ipcMain.on('set-costume', (_event, key) => changeCostume(key));
 
 ipcMain.on('get-fgimages-path', (event) => {
   const devPath  = path.join(__dirname, 'fgimages');

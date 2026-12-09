@@ -160,7 +160,40 @@
 .gal-controls button[aria-pressed="true"] { color: #fff; border-color: #ffc4da; background: rgba(255, 170, 205, .3); }
 .gal-controls button[hidden] { display: none; }
 
-.galgame-stage.ui-hidden .gal-window, .galgame-stage.ui-hidden .gal-controls { opacity: 0; pointer-events: none; }
+.galgame-stage.ui-hidden .gal-window, .galgame-stage.ui-hidden .gal-controls, .galgame-stage.ui-hidden .gal-outfits { opacity: 0; pointer-events: none; }
+
+/* Outfit picker: a small card that pops up above the OUTFIT button. */
+.gal-outfits {
+  position: absolute;
+  z-index: 2;
+  right: 70px;
+  bottom: 40px;
+  display: flex;
+  flex-direction: column;
+  min-width: 132px;
+  padding: 6px;
+  border: 1px solid rgba(255, 196, 218, .55);
+  border-radius: 10px;
+  background: rgba(46, 28, 48, .82);
+  backdrop-filter: blur(6px);
+  box-shadow: 0 6px 18px rgba(20, 8, 20, .35);
+  animation: gal-fade-in .15s ease both;
+}
+.gal-outfits[hidden] { display: none; }
+.gal-outfits button {
+  padding: 6px 10px 6px 24px;
+  border: 0;
+  border-radius: 6px;
+  color: rgba(255, 248, 252, .86);
+  background: transparent;
+  font: 13px/1.4 Georgia, "SimSun", serif;
+  letter-spacing: .06em;
+  text-align: left;
+  position: relative;
+}
+.gal-outfits button:hover, .gal-outfits button:focus-visible { color: #fff; background: rgba(255, 255, 255, .14); outline: none; }
+.gal-outfits button[aria-checked="true"] { color: #ffd4e5; }
+.gal-outfits button[aria-checked="true"]::before { content: "✿"; position: absolute; left: 8px; font-size: 11px; }
 
 /* Backlog */
 .gal-log {
@@ -200,10 +233,10 @@
 
 @media (max-width: 760px) {
   .gal-textbox { left: clamp(100px, 24%, 160px); right: 40px; }
-  .gal-controls { right: 40px; }
+  .gal-controls, .gal-outfits { right: 40px; }
   .gal-next { right: -24px; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .gal-sprite, .gal-log, .gal-next, .gal-dots i { animation: none; }
+  .gal-sprite, .gal-log, .gal-outfits, .gal-next, .gal-dots i { animation: none; }
   .gal-canvas { transition: none; }
 }

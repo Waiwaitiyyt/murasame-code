@@ -45,6 +45,7 @@
     gentle: { b: ['ムラサメb_1352.png', 1702, 2041] },
     pleading: { b: ['ムラサメb_1616.png', 1697, 2026] },
   };
+  const OUTFITS = ['sword', 'uniform', 'dress'];
   const BLUSH_FACES = new Set(['shy', 'flustered', 'pleading']);
   const SPRITE_CENTER_X = 1880;
   const SPRITE_TOP = 1730;
@@ -56,9 +57,9 @@
   const PORTRAIT_CENTER = { x: 1850, y: 2150, width: 780 };
 
   const TEXT = {
-    zh: { name: '丛雨', you: '你', inputPlaceholder: '向丛雨下达任务，或输入 / 使用命令…（Enter 发送，Shift+Enter 换行）', thinking: '丛雨正在思考', code: '代码已经整理好了，放在记录里，打开 LOG 看看吧。', table: '表格放在记录里了，打开 LOG 看看吧。', failed: '呜……任务没能完成：', stopped: '……好，就先停在这里。', notice: '（详细内容已放进记录）', log: '对话记录', close: '关闭', thought: '思考全文', toolOutput: '工具输出', openLog: '查看记录', empty: '还没有对话记录。', galgame: 'Galgame 模式', normal: '普通模式' },
-    en: { name: 'Murasame', you: 'You', inputPlaceholder: 'Give Murasame a task, or type / for commands… (Enter to send, Shift+Enter for a new line)', thinking: 'Murasame is thinking', code: 'The code is ready. It is in the log, open LOG to read it.', table: 'I put the table in the log. Open LOG to see it.', failed: 'Ugh… I could not finish: ', stopped: '…Very well, I will stop here.', notice: '(Full details are in the log.)', log: 'Backlog', close: 'Close', thought: 'Full reasoning', toolOutput: 'Tool output', openLog: 'Open log', empty: 'No dialogue yet.', galgame: 'Galgame Mode', normal: 'Normal Mode' },
-    ja: { name: 'ムラサメ', you: 'あなた', inputPlaceholder: 'ムラサメに頼みごとを入力、または / でコマンド…（Enter 送信、Shift+Enter 改行）', thinking: 'ムラサメが考え中', code: 'コードは書き上げたぞ。ログに置いておいたから、LOG で見るがよい。', table: '表はログに置いておいた。LOG で確かめるがよい。', failed: 'むぅ……やり遂げられなかった：', stopped: '……うむ、ここで止めておこう。', notice: '（詳細はログに残しておいた）', log: 'バックログ', close: '閉じる', thought: '思考の全文', toolOutput: 'ツール出力', openLog: 'ログを見る', empty: 'まだ会話はない。', galgame: 'ノベルモード', normal: '通常モード' },
+    zh: { name: '丛雨', you: '你', inputPlaceholder: '向丛雨下达任务，或输入 / 使用命令…（Enter 发送，Shift+Enter 换行）', thinking: '丛雨正在思考', code: '代码已经整理好了，放在记录里，打开 LOG 看看吧。', table: '表格放在记录里了，打开 LOG 看看吧。', failed: '呜……任务没能完成：', stopped: '……好，就先停在这里。', notice: '（详细内容已放进记录）', log: '对话记录', close: '关闭', thought: '思考全文', toolOutput: '工具输出', openLog: '查看记录', empty: '还没有对话记录。', galgame: 'Galgame 模式', normal: '普通模式', outfit: '换装', sword: '刀服', uniform: '制服', dress: '私服' },
+    en: { name: 'Murasame', you: 'You', inputPlaceholder: 'Give Murasame a task, or type / for commands… (Enter to send, Shift+Enter for a new line)', thinking: 'Murasame is thinking', code: 'The code is ready. It is in the log, open LOG to read it.', table: 'I put the table in the log. Open LOG to see it.', failed: 'Ugh… I could not finish: ', stopped: '…Very well, I will stop here.', notice: '(Full details are in the log.)', log: 'Backlog', close: 'Close', thought: 'Full reasoning', toolOutput: 'Tool output', openLog: 'Open log', empty: 'No dialogue yet.', galgame: 'Galgame Mode', normal: 'Normal Mode', outfit: 'Change outfit', sword: 'Shrine Outfit', uniform: 'School Uniform', dress: 'Casual Wear' },
+    ja: { name: 'ムラサメ', you: 'あなた', inputPlaceholder: 'ムラサメに頼みごとを入力、または / でコマンド…（Enter 送信、Shift+Enter 改行）', thinking: 'ムラサメが考え中', code: 'コードは書き上げたぞ。ログに置いておいたから、LOG で見るがよい。', table: '表はログに置いておいた。LOG で確かめるがよい。', failed: 'むぅ……やり遂げられなかった：', stopped: '……うむ、ここで止めておこう。', notice: '（詳細はログに残しておいた）', log: 'バックログ', close: '閉じる', thought: '思考の全文', toolOutput: 'ツール出力', openLog: 'ログを見る', empty: 'まだ会話はない。', galgame: 'ノベルモード', normal: '通常モード', outfit: '着替え', sword: '巫女服', uniform: '制服', dress: '私服' },
   };
 
   let host = null; // callbacks supplied by desktop.js
@@ -84,6 +85,7 @@
     pendingTools: [],
     activity: '',
     pose: 'b', // greet the reader face to face; each reply then alternates the pose
+    costume: 'sword',
   };
   let typeTimer = null;
   let advanceTimer = null;
@@ -122,8 +124,10 @@
         <button type="button" data-gal="auto" aria-pressed="false">AUTO</button>
         <button type="button" data-gal="skip" aria-pressed="false">SKIP</button>
         <button type="button" data-gal="hide">HIDE</button>
+        <button type="button" data-gal="outfit" aria-haspopup="menu" aria-expanded="false">OUTFIT</button>
         <button type="button" data-gal="stop" hidden>STOP</button>
       </div>
+      <div class="gal-outfits" role="menu" hidden></div>
       <section class="gal-log" hidden>
         <div class="gal-log-heading"><b></b><button type="button" data-gal="close-log"></button></div>
         <div class="gal-log-list"></div>
@@ -144,15 +148,51 @@
   function setupSprites() {
     try {
       fgPath = ipcRenderer.sendSync('get-fgimages-path');
-      const costume = ipcRenderer.sendSync('get-costume');
       for (const canvas of stage.querySelectorAll('.gal-canvas')) {
         const pose = POSES[canvas.dataset.pose];
-        placeImage(canvas.querySelector('.gal-body'), pose.costumes[costume] || pose.costumes.sword);
         placeImage(canvas.querySelector('.gal-blush'), pose.blush);
         placeImage(canvas.querySelector('.gal-hair'), pose.hair);
       }
+      setCostume(ipcRenderer.sendSync('get-costume'));
       setFace('smile');
     } catch { stage.classList.add('no-sprite'); }
+  }
+
+  // Dresses both poses in one outfit; `animate` fades the sprite back in like a scene change.
+  function setCostume(key, animate = false) {
+    state.costume = OUTFITS.includes(key) ? key : 'sword';
+    for (const canvas of stage.querySelectorAll('.gal-canvas')) {
+      placeImage(canvas.querySelector('.gal-body'), POSES[canvas.dataset.pose].costumes[state.costume]);
+    }
+    if (animate) {
+      const sprite = $('.gal-sprite');
+      sprite.style.animation = 'none';
+      void sprite.offsetWidth; // restart the fade-in
+      sprite.style.animation = '';
+    }
+    renderOutfits();
+  }
+
+  function renderOutfits() {
+    const menu = $('.gal-outfits');
+    menu.setAttribute('aria-label', text('outfit'));
+    menu.replaceChildren(...OUTFITS.map((key) => {
+      const item = document.createElement('button');
+      item.type = 'button';
+      item.setAttribute('role', 'menuitemradio');
+      item.dataset.outfit = key;
+      item.textContent = text(key);
+      item.setAttribute('aria-checked', String(key === state.costume));
+      return item;
+    }));
+    $('[data-gal="outfit"]').title = text('outfit');
+  }
+
+  function setOutfitMenu(open) {
+    if (open) renderOutfits(); // labels follow the current UI language
+    $('.gal-outfits').hidden = !open;
+    $('[data-gal="outfit"]').setAttribute('aria-expanded', String(open));
+    if (open) $('.gal-outfits [aria-checked="true"]')?.focus();
   }
 
   // Shows an expression, keeping the current pose when it has that expression.
@@ -484,7 +524,9 @@
 
   function bindEvents() {
     stage.addEventListener('click', (event) => {
-      if (event.target.closest('.gal-controls, .gal-log, .gal-input, .gal-extra')) return;
+      if (event.target.closest('.gal-controls, .gal-outfits, .gal-log, .gal-input, .gal-extra')) return;
+      // A click outside the open outfit menu only dismisses it.
+      if (!$('.gal-outfits').hidden) { setOutfitMenu(false); return; }
       advance();
     });
     stage.addEventListener('contextmenu', (event) => {
@@ -504,7 +546,19 @@
       if (action === 'skip') setSkip(!state.skip);
       if (action === 'hide') setHidden(true);
       if (action === 'stop') document.getElementById('stop-agent').click();
+      if (action === 'outfit') setOutfitMenu($('.gal-outfits').hidden);
+      else setOutfitMenu(false);
     });
+    $('.gal-outfits').addEventListener('click', (event) => {
+      const key = event.target.closest('[data-outfit]')?.dataset.outfit;
+      if (!key) return;
+      setOutfitMenu(false);
+      if (key === state.costume) return;
+      setCostume(key, true);
+      ipcRenderer.send('set-costume', key); // saved for next time and mirrored on the desktop pet
+    });
+    // The pet's right-click menu or the tray can change the outfit too.
+    ipcRenderer.on('costume-changed', (_event, key) => { if (key !== state.costume) setCostume(key, state.enabled); });
     $('[data-gal="close-log"]').addEventListener('click', closeLog);
     $('.gal-extra').addEventListener('click', () => openLog(state.queue[state.index]));
     const textarea = $('.gal-input textarea');
@@ -514,6 +568,7 @@
     });
     document.addEventListener('keydown', (event) => {
       if (!state.enabled || stage.hidden || !document.getElementById('agent').classList.contains('active')) return;
+      if (!$('.gal-outfits').hidden) { if (event.key === 'Escape') { event.preventDefault(); setOutfitMenu(false); $('[data-gal="outfit"]').focus(); } return; }
       if (document.querySelector('dialog[open]') || event.target.closest?.('textarea, input, select, .app-menu, .background-menu')) return;
       if (event.ctrlKey || event.metaKey || event.altKey) {
         if (event.key === 'Control' && !state.inputMode && !event.repeat) setSkip(true);
@@ -571,7 +626,7 @@
       const toggle = document.getElementById('galgame-toggle');
       toggle.textContent = enabled ? text('normal') : text('galgame');
       toggle.setAttribute('aria-pressed', String(enabled));
-      if (!enabled) { clearTimers(); setSkip(false); return; }
+      if (!enabled) { clearTimers(); setSkip(false); setOutfitMenu(false); return; }
       requestAnimationFrame(layoutSprites);
       if (state.inputMode) showInput();
       else if (state.awaiting) showThinking();
@@ -586,6 +641,7 @@
       const toggle = document.getElementById('galgame-toggle');
       toggle.textContent = state.enabled ? text('normal') : text('galgame');
       if (state.inputMode) $('.gal-input textarea').placeholder = text('inputPlaceholder');
+      renderOutfits();
       if (!$('.gal-log').hidden) renderLog();
     },
 
