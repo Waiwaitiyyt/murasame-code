@@ -1,174 +1,72 @@
-# 丛雨code · murasame
+# 丛雨 Code
 
-**简体中文** | [English](README.en.md) | [日本語](README.ja.md)
+[English](README.en.md) · [日本語](README.ja.md)
 
-本项目采用 [GNU General Public License v3.0](LICENSE) 许可证。
+丛雨 Code 是用 Rust 编写的原生桌面编程助手。默认进入视觉小说模式，也可以切换到文本对话或直接使用命令行。应用通过 eframe 和 egui 绘制界面，立绘、图标和背景编入可执行文件。运行不需要浏览器或额外的脚本运行时。
 
-> 终端里的丛雨（千恋＊万花 · ムラサメ）AI 编程代理，用法类似 Claude Code。
+## 构建与运行
 
-一个能力完整的命令行编程 Agent：能真正**读文件、改代码、执行命令、搜索文件**，用丛雨的口吻与配色陪伴你工作。
+使用稳定版 Rust 和系统链接器。在 Linux 上需要 X11 或 XWayland、OpenGL 和中文字体。默认查找 Noto Sans CJK、微软雅黑、苹方等字体，亦可用 MURASAME_FONT 指向本机的字体文件。
 
-```
-┌────────────────────────────────────────────────────────┐
-│ >_ Murasame Code (v0.1.0)                              │
-│                                                        │
-│ Claude API Key | [claude] claude-sonnet-4-5            │
-│ ~/murasame-code                                        │
-└────────────────────────────────────────────────────────┘
+```sh
+cargo build --release --locked
+./target/release/murasame
 ```
 
-交互模式会在终端备用屏幕中打开，退出后恢复原屏幕。窗口宽度变化时，`MURASAME` 标题会在大字、紧凑字和普通文字之间自动切换，避免换行。
+Windows 构建产物为 `target/release/murasame.exe`。当前已在 Linux x86_64 的 WSLg 环境实测，Windows 构建由 CI 检查。
 
-## 特性
+## 第一次使用
 
-- 🗡️ **完整 Agent**：`read_file` / `write_file` / `edit` / `bash` / `grep_search` / `glob` 工具循环，像 Claude Code 一样自动完成任务。
-- 🌸 **丛雨主题**：淡紫 + 樱花粉配色、千恋万花风格 banner。
-- 🔑 **自带 API Key**：支持 Anthropic Claude 与任意 OpenAI 兼容接口（DeepSeek / 通义 / Kimi / OpenAI …），可自定义 `base_url`。
-- 💬 **交互式 REPL**（Ink 终端 UI）+ **print 单次问答**（可接管道 / 脚本化）。
+1. 从项目目录启动，或在「设置」中输入工作目录的完整路径并切换。
+2. 选择 Claude 或 OpenAI 兼容接口，填写接口地址、模型和密钥，保存设置。OpenAI 地址应包括服务商要求的版本路径，例如 https://api.openai.com/v1 。支持本机 HTTP 模型服务和远程 HTTPS 服务。
+3. 在底部输入任务并按 Enter。点击场景或在输入框外按空格补全当前页，再按一次翻页。「自动」连续阅读，「跳过」直达最后一页，「隐藏」收起对话框，点击画面恢复。服装按钮轮换佩刀、制服和礼服。
+4. 在「会话」中回看完整回答、新建、重命名、切换或删除会话。在「文件」中筛选并编辑 UTF-8 文本，保存前会核对原内容。编辑器支持 1 MB 以内的文件，列表最多显示 5000 个文件。
+5. 「终端」在工作目录执行单条命令，结束后显示前 64 KB 输出。超时为 120 秒。长时间运行的交互式程序应使用系统终端。
 
-## 安装
+### 工具与授权
 
-需要 Node.js ≥ 18.18。
+模型可以读取文件、搜索文件名或文本、写入文件、替换唯一匹配的片段以及执行命令。每次任务最多进行 20 轮模型请求。默认逐次询问，设置中可以取消只读工具的询问。写入、编辑和模型提出的命令始终要单独批准。工具结果会发回当前模型服务。
 
-```bash
-cd murasame-code
-npm install
-npm run build          # 编译到 dist/
+内置文件工具使用相对路径，拒绝上级目录和符号链接。Shell 命令以当前用户权限执行，可以访问工作目录之外的数据。请在批准前检查完整命令。停止任务会拒绝等待中的授权并丢弃未完成的模型回复，已经发出的网络请求可能持续到超时，已经完成的文件修改不会自动回滚。
 
-# 可选：全局安装，之后直接敲 murasame
-npm link
+### 配置与数据
+
+桌面和命令行共用 `~/.murasame/native/config.json`。首次使用会尝试读取旧版 `~/.murasame/config.json`，不会覆盖旧文件。密钥明文保存在本地，请勿分享配置。切换接口类型或修改地址时会清空当前密钥。新会话记录按工作目录单独存放在 native 目录。旧版会话不会自动导入。
+
+可用 MURASAME_PROVIDER、MURASAME_MODEL 和 MURASAME_BASE_URL 设置服务。配置中没有密钥时，可使用 MURASAME_API_KEY 或对应的 ANTHROPIC_API_KEY、OPENAI_API_KEY。自定义服务使用环境密钥时需要显式指定匹配的 MURASAME_BASE_URL。
+
+### 命令行
+
+```sh
+murasame --gui
+murasame --repl
+murasame -p "解释这个项目的目录结构"
+echo "如何运行测试？" | murasame -p
 ```
 
-## 配置 API Key
+交互终端输入 yes 批准工具，输入 /exit 退出交互。标准输入为管道时，所有需要确认的调用都会被拒绝。
 
-**方式一：交互式配置（推荐）**
+## 验证和对比
 
-```bash
-murasame --configure
+```sh
+cargo fmt --check
+cargo test --release --locked
 ```
 
-按提示选择接口类型、填入 API Key、模型名、base URL。
+测试用临时目录和本机回环服务验证两个模型协议、工具授权、文件边界、冲突检测、终端执行、停止命令和中文分页，无需真实密钥。
 
-**方式二：命令行设置**
+同一台 WSLg 主机上的 Linux x86_64 发布构建。原版为 c0a92ca，两个版本均使用临时用户目录，打开视觉小说模式。交替启动各三次，每约 20 毫秒查询一次 X11 窗口列表，检测到主窗口三秒后读取整棵进程树的 PSS。窗口创建不代表首屏已经绘制完成。以下为中位数。
 
-```bash
-murasame --set-key sk-xxxx            # 设置 Key
-murasame --provider openai            # 设置接口（claude / openai）
-murasame --model gpt-4o               # 设置模型
-murasame --base-url https://api.openai.com/v1
-```
+| 指标 | Electron 原版 | Rust 版 |
+| --- | ---: | ---: |
+| 首次检测到主窗口 | 721 ms | 73 ms |
+| 进程树 PSS | 436.4 MiB | 176.8 MiB |
+| 采样进程数 | 7 | 1 |
 
-**方式三：环境变量**
+两版的窗口分别为 1180 × 800 和 1180 × 780。原版窗口时间为 1063、721、698 ms，Rust 版均为 73 ms。原版 PSS 为 448.6、436.4、432.1 MiB，Rust 版为 177.0、176.8、176.7 MiB。结果受图形驱动、字体、缓存和场景影响。
 
-```bash
-export MURASAME_API_KEY=sk-xxxx
-export MURASAME_PROVIDER=openai        # claude 或 openai
-export MURASAME_MODEL=gpt-4o
-export MURASAME_BASE_URL=https://api.openai.com/v1
-# Claude 时也可用 ANTHROPIC_API_KEY；OpenAI 时也可用 OPENAI_API_KEY
-```
+Rust 版目前按整轮接收模型回复，再在本地逐字显示。界面语言为中文。旧版桌宠、托盘、番茄钟、Office 与 PDF 预览、Git 变更回滚、流式输出和完整多语言界面尚未移植。旧实现可从提交 0916215 查看。
 
-配置文件保存在 `~/.murasame/config.json`。
+## 许可
 
-## 使用
-
-```bash
-murasame                    # 交互式对话（REPL）
-murasame "帮我修复这个 bug"   # 单次问答，结果输出到 stdout
-murasame -p "解释这段代码"    # 显式 print 模式
-echo "重构 src/auth.ts" | murasame   # 从标准输入读取
-```
-
-**交互式命令**
-
-| 命令 | 作用 |
-|------|------|
-| `/help` | 帮助 |
-| `/clear` | 清空上下文 |
-| `/config` | 重新配置 API |
-| `/lang` | 切换语言（zh / en / ja） |
-| `/detail` | 调整命令输出详细程度（不打印 / 仅命令 / 命令+前三行 / 全部） |
-| `/model 名称` | 查看或切换当前模型 |
-| `/cost` | 查看供应商返回的 token 用量；准确费用以供应商账单为准 |
-| `/compact` | 调用当前模型将对话压缩为摘要 |
-| `/permission` | 选择 auto、manual 或 full access 权限模式 |
-| `/permission reset` | 清除“以后不再询问”的操作记录 |
-| `↑` / `↓` | 浏览输入历史 |
-| `/exit` `/quit` | 退出 |
-| `Ctrl+C` | 中止当前任务（空闲时退出） |
-
-权限模式会保存到 `~/.murasame/config.json`。auto 自动执行一般工具调用，但删除、强制重置等危险命令需确认；manual 每次调用工具都需确认；full access 不询问。确认菜单提供“是 / 否 / 是且以后不再询问此操作”，第三项只适用于同一工作目录下完全相同的工具及输入。记忆项以哈希保存，不记录命令原文。print 模式无法交互确认时会跳过需要确认的操作。
-
-## 支持的接口
-
-| provider | 说明 | 默认 base URL |
-|----------|------|---------------|
-| `claude` | Anthropic Messages API | `https://api.anthropic.com` |
-| `openai` | OpenAI Chat Completions 兼容接口 | `https://api.openai.com/v1` |
-
-`openai` 类型可指向任意 OpenAI 兼容服务，例如：
-
-```bash
-murasame --provider openai \
-  --base-url https://api.deepseek.com/v1 \
-  --model deepseek-chat
-```
-
-## 目录结构
-
-```
-murasame-code/
-├── bin/murasame.js       # CLI 入口
-├── src/
-│   ├── index.ts          # 参数解析 / 配置 / print 模式
-│   ├── config.ts         # 配置读写（~/.murasame/config.json + 环境变量）
-│   ├── llm.ts            # Claude / OpenAI 双接口 + 流式 + 工具调用
-│   ├── tools.ts          # 工具定义与执行（read/write/edit/bash/grep/glob）
-│   ├── prompt.ts         # 系统提示词组装
-│   ├── persona.ts        # 丛雨人设入口
-│   ├── agent.ts          # Agent 循环（模型 ↔ 工具）
-│   ├── permissions.ts    # 工具权限模式与记忆
-│   ├── errors.ts         # API 错误提示
-│   ├── i18n.ts           # i18n 运行时
-│   ├── i18n-types.ts     # i18n 类型与常量
-│   ├── locales/          # 语言词典（zh / en / ja）
-│   ├── ui.tsx            # Ink 交互式终端 UI（丛雨主题）
-│   └── theme.ts          # 配色 / ASCII 立绘 / 台词库
-├── persona/              # 丛雨人设源文件（Cursor Skill 参考）
-├── test/                 # 回归测试
-├── package.json
-└── tsconfig.json
-```
-
-## 开发
-
-```bash
-npm run dev        # tsx 直接运行
-npm run build      # tsc 编译
-npm run typecheck  # 类型检查
-npm test           # 回归测试
-npm run lint       # ESLint 检查
-npm run format     # Prettier 格式化
-```
-
-## 桌面端与桌宠
-
-桌面端集成对话、文件编辑和终端，支持多会话管理。点击「收进桌宠」显示丛雨桌宠，关闭主窗口后保留在系统托盘。
-
-```bash
-npm run build
-npm run desktop       # 启动桌面端
-npm run desktop:pet   # 仅启动桌宠
-npm run build:win     # Windows 安装包
-npm run build:linux   # Linux AppImage
-```
-
-桌面端与 CLI 共用模型配置、权限设置和默认会话记录；可通过 `/config` 配置接口，输入 `/` 查看会话命令。工作台设计参考 DeepSeek Harness，不依赖其源码或运行时。
-
-- **文件**：编辑代码与 Markdown，预览图片和 PDF；支持未保存提醒、外部修改保护及任务变更逐文件恢复。
-- **办公文档**：编辑 DOCX、XLSX、CSV 和 TSV，最大 25 MB；复杂 DOCX 排版建议用 Word 或 LibreOffice 核对。
-- **外观**：支持明暗主题、中英日界面、自定义头像、背景和代码区透明度；桌宠支持拖动、换装、置顶和自启动，素材随应用打包。
-- **Galgame 模式**：点击顶栏「Galgame 模式」，对话会以背景 CG、丛雨立绘和底部对话框的形式逐句显示。思考过程压缩成一两句台词，工具调用合并为旁白；点击画面、Enter 或滚轮翻页，支持 AUTO、SKIP（或按住 Ctrl）、HIDE（或右键），代码和表格等完整内容在 LOG 中查看。可随时切回普通模式。
-- **番茄钟**：右键桌宠打开「番茄钟」，首次打开前不会启动计时服务；默认专注 25 分钟、短休息 5 分钟，每 4 轮长休息 15 分钟。桌宠上方显示倒计时，可暂停、继续、重新开始或结束；面板可调整时长、自动衔接、系统通知和提示音，并显示今日番茄数与专注分钟。隐藏桌宠或关闭面板后继续计时，睡眠唤醒后校准当前阶段；退出程序后保存进度，下次启动时手动继续。
-- **选项**：语言、模型和权限等使用游戏分支样式，↑/↓ 选择、Enter 确认、Esc 退出。
-- **快捷键**：`Ctrl/Cmd+1/2/3` 切换对话、文件和终端，`Ctrl/Cmd+K` 搜索文件，`Ctrl/Cmd+L` 聚焦输入框。
+代码采用 [GPL-3.0-only](LICENSE)。仓库中的角色和图像素材沿用原项目，相关权利归各自权利人所有。

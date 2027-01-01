@@ -1,7 +1,5 @@
-node_modules/
-dist/
+/target/
+/tmp/
 *.log
 .DS_Store
 .env
-
-tmp/
