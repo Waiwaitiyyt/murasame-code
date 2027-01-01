@@ -1,3 +1,11 @@
+mod stream;
+pub enum Progress {
+    Status(String),
+    Change(workspace::Change),
+    Delta(String),
+    Usage(u64, u64),
+    Tool(String, String),
+}
 use crate::workspace;
 use anyhow::{bail, ensure, Context, Result};
 use serde::{Deserialize, Serialize};
@@ -21,6 +29,12 @@ pub struct Config {
     pub costume: usize,
     pub background: usize,
     pub manual: bool,
+    pub normal: bool,
+    pub dark: bool,
+    pub avatar: Option<PathBuf>,
+    pub wallpaper: Option<PathBuf>,
+    pub ui_language: String,
+    pub detail: String,
 }
 impl Default for Config {
     fn default() -> Self {
@@ -33,6 +47,12 @@ impl Default for Config {
             costume: 0,
             background: 0,
             manual: true,
+            normal: true,
+            dark: false,
+            avatar: None,
+            wallpaper: None,
+            ui_language: "zh".into(),
+            detail: "all".into(),
         }
     }
 }
@@ -172,7 +192,7 @@ pub fn run(
     history: &History,
     stop: &AtomicBool,
     mut approve: impl FnMut(&str, &Value) -> bool,
-    mut report: impl FnMut(String),
+    mut report: impl FnMut(Progress),
 ) -> Result<String> {
     let claude = cfg.provider == "claude";
     ensure!(claude || cfg.provider == "openai", "接口类型无效");
@@ -249,14 +269,42 @@ pub fn run(
         } else if !key.is_empty() {
             request = request.set("Authorization", &format!("Bearer {key}"));
         }
-        let response = request.send_json(body)?.into_json()?;
+        body["stream"] = json!(true);
+        let result = request.send_json(body)?;
+        let response: Value = if result.content_type() == "text/event-stream" {
+            stream::read(
+                std::io::BufReader::new(result.into_reader()),
+                claude,
+                stop,
+                &mut report,
+            )?
+        } else {
+            result.into_json()?
+        };
+        let usage = &response["usage"];
+        report(Progress::Usage(
+            usage[if claude {
+                "input_tokens"
+            } else {
+                "prompt_tokens"
+            }]
+            .as_u64()
+            .unwrap_or(0),
+            usage[if claude {
+                "output_tokens"
+            } else {
+                "completion_tokens"
+            }]
+            .as_u64()
+            .unwrap_or(0),
+        ));
         ensure!(!stop.load(Ordering::Relaxed), "已停止");
         let (text, msg, calls) = parse(response, claude)?;
         if calls.is_empty() {
             return Ok(text);
         }
         if !text.is_empty() {
-            report(text);
+            report(Progress::Status(text));
         }
         messages.push(msg);
         let mut results = vec![];
@@ -268,12 +316,13 @@ pub fn run(
             let allowed = (!cfg.manual && readonly) || approve(name, args);
             let output = if allowed {
                 ensure!(!stop.load(Ordering::Relaxed), "已停止");
-                report(format!("执行 {name}"));
-                workspace::execute(root, name, args, stop)
+                report(Progress::Status(format!("执行 {name}")));
+                workspace::record(root, name, args, stop, |c| report(Progress::Change(c)))
                     .unwrap_or_else(|e| format!("工具失败：{e}"))
             } else {
                 "用户拒绝执行".to_owned()
             };
+            report(Progress::Tool(name.into(), output.clone()));
             if claude {
                 results
                     .push(json!({"type":"tool_result","tool_use_id":call["id"],"content":output}));

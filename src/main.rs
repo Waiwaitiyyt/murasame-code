@@ -12,7 +12,7 @@ use std::{
 fn main() -> Result<()> {
     let args: Vec<_> = env::args().skip(1).collect();
     if args.first().is_some_and(|a| a == "--help" || a == "-h") {
-        println!("murasame [--gui | -p <问题> | --repl | --version]\n无参数打开原生工作台。模型配置保存在 ~/.murasame/native/config.json。");
+        println!("murasame [--gui | --pet-only | -p <问题> | --repl | --version]\n无参数打开原生工作台。模型配置保存在 ~/.murasame/native/config.json。");
         return Ok(());
     }
     if args.first().is_some_and(|a| a == "--version") {
@@ -21,7 +21,7 @@ fn main() -> Result<()> {
     }
     let config = agent::Config::load().context("读取配置失败")?;
     let root = env::current_dir()?.canonicalize()?;
-    if args.is_empty() || args[0] == "--gui" {
+    if args.is_empty() || matches!(args[0].as_str(), "--gui" | "--pet-only") {
         return ui::open(config, root);
     }
     let repl = args[0] == "--repl";
@@ -59,7 +59,11 @@ fn main() -> Result<()> {
                 let mut s = String::new();
                 io::stdin().read_line(&mut s).is_ok() && s.trim() == "yes"
             },
-            |s| eprintln!("{s}"),
+            |event| {
+                if let agent::Progress::Status(s) = event {
+                    eprintln!("{s}")
+                }
+            },
         )?;
         println!("{answer}");
         history.push(("assistant".into(), answer));

@@ -16,7 +16,13 @@ pub struct Scene {
     pub skip: bool,
     pub hidden: bool,
     since: Instant,
-    full: bool,
+    pub full: bool,
+    pub input_mode: bool,
+    pub front: bool,
+    pub log: bool,
+    pub outfits: bool,
+    pub focus: bool,
+    finished: Option<Instant>,
 }
 impl Default for Scene {
     fn default() -> Self {
@@ -29,77 +35,84 @@ impl Default for Scene {
             hidden: false,
             since: Instant::now(),
             full: false,
+            input_mode: true,
+            front: true,
+            log: false,
+            outfits: false,
+            focus: true,
+            finished: None,
         }
     }
 }
 impl Scene {
     pub fn say(&mut self, s: &str) {
-        self.pages.clear();
+        self.input_mode = false;
+        self.pages = dialogue(s);
         self.index = 0;
-        self.full = false;
-        self.since = Instant::now();
         self.hidden = false;
-        let mut line = String::new();
-        let mut width = 0;
-        for ch in s.chars() {
-            line.push(ch);
-            width += if ch == '\n' {
-                60
-            } else if ch.is_ascii() {
-                1
-            } else {
-                2
-            };
-            if width >= 152 || (width >= 90 && "。！？；\n".contains(ch)) {
-                if !line.trim().is_empty() {
-                    self.pages.push(std::mem::take(&mut line));
-                } else {
-                    line.clear()
-                }
-                width = 0;
-            }
-        }
-        if !line.is_empty() || self.pages.is_empty() {
-            self.pages.push(line);
-        }
+        self.reset();
+    }
+    fn reset(&mut self) {
+        self.since = Instant::now();
+        self.finished = None;
+        self.full = false;
+    }
+    pub fn prompt(&mut self) {
+        self.input_mode = true;
+        self.skip = false;
+        self.focus = true;
+        self.hidden = false;
     }
     pub fn advance(&mut self) {
         if self.hidden {
             self.hidden = false;
             return;
         }
+        if self.outfits {
+            self.outfits = false;
+            return;
+        }
+        if self.input_mode || self.log {
+            return;
+        }
         if !self.full {
             self.full = true;
+            self.finished = Some(Instant::now());
         } else if self.index + 1 < self.pages.len() {
             self.index += 1;
-            self.full = false;
-            self.since = Instant::now();
+            self.reset();
+        } else {
+            self.prompt();
         }
     }
     pub fn line(&mut self, ctx: &Context) -> String {
-        let elapsed = self.since.elapsed();
-        let count = (elapsed.as_millis() / 32) as usize;
-        let len = self.pages[self.index].chars().count();
-        self.full |= self.skip || count >= len;
-        if self.skip {
-            self.index = self.pages.len() - 1;
-            self.skip = false;
+        let text = format!("「{}」", self.pages[self.index]);
+        let n = (self.since.elapsed().as_millis() / 28) as usize;
+        self.full |= self.skip || n >= text.chars().count();
+        if self.full {
+            let finished = self.finished.get_or_insert_with(Instant::now);
+            let delay = if self.skip {
+                70
+            } else {
+                (300 + (width(&text) * 32.) as u64).clamp(600, 3500)
+            };
+            if self.index + 1 == self.pages.len() {
+                self.skip = false;
+            } else if (self.auto || self.skip) && !self.log && !self.hidden {
+                if finished.elapsed() >= Duration::from_millis(delay) {
+                    self.advance();
+                    ctx.request_repaint();
+                    return String::new();
+                }
+                ctx.request_repaint_after(Duration::from_millis(28));
+            }
+            text
+        } else {
+            ctx.request_repaint_after(Duration::from_millis(28));
+            text.chars().take(n).collect()
         }
-        if self.auto
-            && self.index + 1 < self.pages.len()
-            && elapsed.as_millis() > len as u128 * 32 + 1500
-        {
-            self.advance();
-        }
-        if !self.full || self.auto && self.index + 1 < self.pages.len() {
-            ctx.request_repaint_after(Duration::from_millis(32));
-        }
-        self.pages[self.index]
-            .chars()
-            .take(if self.full { usize::MAX } else { count })
-            .collect()
     }
-    fn texture(&mut self, ctx: &Context, key: &str, bytes: &[u8]) -> (TextureId, Vec2) {
+    pub fn texture(&mut self, ctx: &Context, key: &str, bytes: &[u8]) -> (TextureId, Vec2) {
         let tex = self.textures.entry(key.into()).or_insert_with(|| {
             let img = image::load_from_memory(bytes)
                 .expect("embedded asset")
@@ -107,18 +120,37 @@ impl Scene {
             let size = [img.width() as usize, img.height() as usize];
             ctx.load_texture(
                 key,
-                ColorImage::from_rgba_unmultiplied(size, img.as_raw()),
+                ColorImage {
+                    size,
+                    pixels: img.pixels().map(|p| rgba(p[0], p[1], p[2], p[3])).collect(),
+                },
                 TextureOptions::LINEAR,
             )
         });
         (tex.id(), tex.size_vec2())
     }
-    pub fn paint(&mut self, ui: &Ui, background: usize, costume: usize, busy: bool) {
+    pub fn paint(
+        &mut self,
+        ui: &Ui,
+        background: usize,
+        costume: usize,
+        busy: bool,
+        drawer: bool,
+        wallpaper: Option<&TextureHandle>,
+    ) {
         let r = ui.max_rect();
         let painter = ui.painter();
         let uv = Rect::from_min_max(Pos2::ZERO, pos2(1., 1.));
-        if background == 0 {
-            landscape(painter, r);
+        if let Some(tex) = wallpaper {
+            let scale = (r.width() / tex.size_vec2().x).max(r.height() / tex.size_vec2().y);
+            painter.image(
+                tex.id(),
+                Rect::from_center_size(r.center(), tex.size_vec2() * scale),
+                uv,
+                Color32::WHITE,
+            );
+        } else if background == 0 {
+            gradient(painter, r);
         } else {
             let images: [&[u8]; 3] = [
                 include_bytes!("../assets/backgrounds/pic01.jpg"),
@@ -137,33 +169,15 @@ impl Scene {
         }
         let line = &self.pages[self.index];
         let face = if busy {
-            "a_1548"
+            if self.front {
+                "b_1524"
+            } else {
+                "a_1548"
+            }
+        } else if line.is_empty() {
+            "b_1329"
         } else {
-            [
-                ("错误", "a_1596"),
-                ("失败", "b_1429"),
-                ("可恶", "a_1620"),
-                ("害羞", "a_1455"),
-                ("喜欢", "a_1399"),
-                ("拜托", "b_1616"),
-                ("哼", "b_1475"),
-                ("……", "b_1452"),
-                ("？！", "b_1376"),
-                ("！", "a_1368"),
-                ("？", "a_1337"),
-                ("完成", "b_1329"),
-                ("谢谢", "b_1406"),
-                ("呵呵", "a_1904"),
-                ("嘿", "a_1644"),
-                ("注意", "b_1524"),
-                ("休息", "b_1352"),
-                ("代码", "b_1306"),
-                ("文件", "a_1292"),
-            ]
-            .into_iter()
-            .find(|(word, _)| line.contains(word))
-            .map(|(_, f)| f)
-            .unwrap_or("a_1316")
+            expression(line, self.front)
         };
         let a = face.starts_with('a');
         let body = if a {
@@ -171,26 +185,119 @@ impl Scene {
         } else {
             ["b_1715", "b_1716", "b_1717"]
         };
-        let scale = r.height() / 1500.;
-        let origin = pos2(r.center().x - 1880. * scale, r.top() - 1700. * scale);
-        for key in [
-            body[costume],
-            face,
-            if a { "a_1958" } else { "b_1719" },
-            if a { "a_1273" } else { "b_1261" },
-        ] {
-            if matches!(key, "a_1958" | "b_1719") && !matches!(face, "a_1455" | "a_1399" | "b_1406")
-            {
-                continue;
+        let pw = (r.width() * 0.17).clamp(130., 230.);
+        let portrait = Rect::from_min_size(
+            pos2(
+                r.left() + (r.width() * 0.04).clamp(10., 70.),
+                r.bottom() - pw * 1.25,
+            ),
+            vec2(pw, pw * 1.25),
+        );
+        for small in [false, true] {
+            if small {
+                if self.hidden {
+                    break;
+                }
+                let h = (r.height() * 0.31).clamp(170., 300.);
+                let mut m = Mesh::default();
+                for (i, (t, alpha)) in [(0., 0), (0.16, 97), (0.42, 189), (1., 219)]
+                    .into_iter()
+                    .enumerate()
+                {
+                    let y = r.bottom() - h * (1. - t);
+                    for x in [r.left(), r.right()] {
+                        m.colored_vertex(pos2(x, y), rgba(92, 62, 88, alpha));
+                    }
+                    if i > 0 {
+                        let j = i as u32 * 2;
+                        m.add_triangle(j - 2, j - 1, j);
+                        m.add_triangle(j - 1, j, j + 1);
+                    }
+                }
+                painter.add(m);
             }
-            let (bytes, x, y) = layer(key);
-            let (id, size) = self.texture(ui.ctx(), key, bytes);
-            painter.image(
-                id,
-                Rect::from_min_size(origin + vec2(x, y) * scale, size * scale),
-                uv,
-                Color32::WHITE,
-            );
+            let scale = if small { pw / 780. } else { r.height() / 1500. };
+            let origin = if small {
+                portrait.center() - vec2(1850., 2150.) * scale
+            } else {
+                pos2(r.center().x - 1880. * scale, r.top() - 1700. * scale)
+            };
+            for key in [
+                body[costume],
+                face,
+                if a { "a_1958" } else { "b_1719" },
+                if a { "a_1273" } else { "b_1261" },
+            ] {
+                if matches!(key, "a_1958" | "b_1719")
+                    && !matches!(face, "a_1455" | "a_1399" | "b_1406" | "b_1616")
+                {
+                    continue;
+                }
+                let (bytes, x, y) = layer(key);
+                let (id, size) = self.texture(ui.ctx(), key, bytes);
+                let rect = Rect::from_min_size(origin + vec2(x, y) * scale, size * scale);
+                if !small {
+                    let id = if drawer {
+                        // Match the drawer's backdrop blur without reading back the GPU frame.
+                        self.textures
+                            .entry(format!("blur/{key}"))
+                            .or_insert_with(|| {
+                                let mut raw = image::load_from_memory(bytes)
+                                    .expect("embedded layer")
+                                    .into_rgba8();
+                                for px in raw.pixels_mut() {
+                                    let a = u16::from(px[3]);
+                                    for c in &mut px.0[..3] {
+                                        *c = ((u16::from(*c) * a + 127) / 255) as u8;
+                                    }
+                                }
+                                let small = image::imageops::thumbnail(
+                                    &raw,
+                                    (raw.width() / 5).max(1),
+                                    (raw.height() / 5).max(1),
+                                );
+                                let soft = image::imageops::blur(&small, 0.75);
+                                let pixels = ColorImage::from_rgba_premultiplied(
+                                    [soft.width() as usize, soft.height() as usize],
+                                    soft.as_raw(),
+                                );
+                                ui.ctx().load_texture(key, pixels, TextureOptions::LINEAR)
+                            })
+                            .id()
+                    } else {
+                        id
+                    };
+                    painter.image(id, rect, uv, Color32::WHITE);
+                } else {
+                    let mut mesh = Mesh::with_texture(id);
+                    let split = portrait.bottom() - portrait.height() * 0.2;
+                    let mut rows = vec![rect.top(), rect.bottom()];
+                    if split > rect.top() && split < rect.bottom() {
+                        rows.insert(1, split);
+                    }
+                    if portrait.bottom() > rect.top() && portrait.bottom() < rect.bottom() {
+                        rows.pop();
+                        rows.push(portrait.bottom());
+                    }
+                    for (i, y) in rows.into_iter().enumerate() {
+                        let alpha =
+                            ((portrait.bottom() - y) / (portrait.height() * 0.2)).clamp(0., 1.);
+                        for x in [0., 1.] {
+                            mesh.vertices.push(epaint::Vertex {
+                                pos: pos2(rect.left() + x * rect.width(), y),
+                                uv: pos2(x, (y - rect.top()) / rect.height()),
+                                color: white((alpha * 255.) as u8),
+                            });
+                        }
+                        if i > 0 {
+                            let j = i as u32 * 2;
+                            mesh.add_triangle(j - 2, j - 1, j);
+                            mesh.add_triangle(j - 1, j, j + 1);
+                        }
+                    }
+                    painter.with_clip_rect(portrait).add(mesh);
+                }
+            }
         }
         if self.textures.len() > 15 {
             self.textures.retain(|k, _| {
@@ -218,95 +325,158 @@ mod tests {
     }
 }
 
-fn landscape(p: &Painter, r: Rect) {
-    let at = |x: f32, y: f32| r.min + vec2(x * r.width(), y * r.height());
-    let mut mesh = Mesh::default();
-    for (pos, color) in [
-        (r.left_top(), [151, 142, 192]),
-        (r.right_top(), [211, 166, 190]),
-        (r.right_bottom(), [255, 231, 188]),
-        (r.left_bottom(), [254, 208, 206]),
-    ] {
-        mesh.colored_vertex(pos, Color32::from_rgb(color[0], color[1], color[2]));
-    }
-    mesh.add_triangle(0, 1, 2);
-    mesh.add_triangle(2, 3, 0);
-    p.add(mesh);
-    let sun = at(0.79, 0.29);
-    for (radius, opacity) in [(0.24, 15), (0.20, 25), (0.15, 215)] {
-        p.circle_filled(
-            sun,
-            r.height() * radius,
-            Color32::from_rgba_unmultiplied(255, 242, 211, opacity),
-        );
-    }
-    for i in 0..12 {
-        let x = ((i * 37) % 100) as f32 / 100.;
-        let y = 0.23 + ((i * 19) % 27) as f32 / 100.;
-        p.rect_filled(
-            Rect::from_center_size(
-                at(x, y),
-                vec2(80. + i as f32 * 12., (i % 3 + 1) as f32 * 3.),
-            ),
-            8.,
-            Color32::from_white_alpha(45),
-        );
-    }
-    for layer in 0..3 {
-        let l = layer as f32;
-        let hill = |x: f32| {
-            0.51 + l * 0.101 + 0.065 * (x * 11. + l * 4.).sin() + 0.023 * (x * 27. + l).cos()
-        };
-        let mut m = Mesh::default();
-        let col = [
-            Color32::from_rgb(183, 148, 177),
-            Color32::from_rgb(142, 122, 161),
-            Color32::from_rgb(100, 92, 134),
-        ][layer];
-        for i in 0..=150u32 {
-            let x = i as f32 / 150.;
-            m.colored_vertex(at(x, hill(x)), col);
-            m.colored_vertex(at(x, 1.), col);
-            if i > 0 {
-                let j = i * 2;
-                m.add_triangle(j - 2, j - 1, j);
-                m.add_triangle(j - 1, j, j + 1);
+fn width(s: &str) -> f32 {
+    s.chars()
+        .map(|c| if c as u32 > 0x2e7f { 1. } else { 0.55 })
+        .sum()
+}
+fn dialogue(s: &str) -> Vec<String> {
+    let mut pages = vec![];
+    let mut block = false;
+    let mut table = false;
+    for raw in s.lines() {
+        let line = raw.trim();
+        if line.starts_with("```") || line.starts_with("~~~") {
+            block = !block;
+            if block {
+                pages.push("代码已经整理好了，放在记录里，打开 LOG 看看吧。".into());
             }
-        }
-        p.add(m);
-    }
-    // Shrine gate on the near ridge.
-    let wood = Color32::from_rgb(105, 70, 101);
-    let bar =
-        |x, y, u, v, w| p.line_segment([at(x, y), at(u, v)], Stroke::new(r.height() * w, wood));
-    bar(0.12, 0.38, 0.107, 0.75, 0.021);
-    bar(0.255, 0.38, 0.268, 0.75, 0.021);
-    bar(0.079, 0.457, 0.295, 0.457, 0.017);
-    bar(0.187, 0.38, 0.187, 0.457, 0.019);
-    bar(0.086, 0.385, 0.288, 0.385, 0.023);
-    let points = (0..=50)
-        .map(|i| {
-            let t = i as f32 / 25. - 1.;
-            at(0.187 + t * 0.13, 0.366 - 0.034 * t.powi(4))
-        })
-        .collect();
-    p.add(Shape::line(points, Stroke::new(r.height() * 0.027, INK)));
-    for i in 0..80 {
-        let x = (i * 73 % 127) as f32 / 127.;
-        let y = (i * i * 13 % 193) as f32 / 193.;
-        if (0.32..0.68).contains(&x) {
             continue;
         }
-        let size = (i % 6 + 2) as f32;
-        p.line_segment(
-            [
-                at(x, y),
-                at(x, y) + vec2(size, if i % 2 == 0 { size * 0.7 } else { -size * 0.6 }),
-            ],
-            Stroke::new(
-                size * 0.65,
-                Color32::from_rgba_unmultiplied(255, 229, 237, 190),
-            ),
-        );
+        if block {
+            continue;
+        }
+        if line.starts_with('|') && line.matches('|').count() > 1 {
+            if !table {
+                pages.push("表格放在记录里了，打开 LOG 看看吧。".into());
+            }
+            table = true;
+            continue;
+        }
+        table = false;
+        let line = line
+            .trim_start_matches(['#', '>', ' '])
+            .replace("`", "")
+            .replace("**", "");
+        let mut current = String::new();
+        let mut chunk = String::new();
+        let mut chars = line.chars().peekable();
+        let mut len = 0.;
+        while let Some(ch) = chars.next() {
+            let units = if ch as u32 > 0x2e7f { 1. } else { 0.55 };
+            if len + units > 78. {
+                if !current.is_empty() {
+                    pages.push(std::mem::take(&mut current));
+                }
+                pages.push(std::mem::take(&mut chunk));
+                len = 0.;
+            }
+            chunk.push(ch);
+            len += units;
+            let next = chars.peek().copied();
+            let end = "。！？!?…".contains(ch)
+                && !next.is_some_and(|c| "。！？!?…」』".contains(c))
+                || ".;:".contains(ch) && next.is_some_and(char::is_whitespace);
+            if end || next.is_none() {
+                let part = chunk.trim();
+                let space = if current.ends_with(|c: char| c.is_ascii()) {
+                    " "
+                } else {
+                    ""
+                };
+                if !current.is_empty() && width(&current) + width(space) + width(part) > 46. {
+                    pages.push(std::mem::take(&mut current));
+                } else {
+                    current.push_str(space);
+                }
+                current.push_str(part);
+                chunk.clear();
+                len = 0.;
+            }
+        }
+        if !current.is_empty() {
+            pages.push(current);
+        }
     }
+    if pages.is_empty() {
+        pages.push(String::new())
+    }
+    pages
+}
+fn expression(s: &str, front: bool) -> &'static str {
+    let s = s.to_lowercase();
+    for (terms, id) in [
+        (
+            "失败|错误|报错|抱歉|对不起|无法|不行|异常|error|fail|sorry|unable|cannot|失敗|エラー",
+            "a_1596",
+        ),
+        (
+            "遗憾|可惜|难过|伤心|寂寞|unfortunately|sadly|残念|悲しい",
+            "b_1429",
+        ),
+        ("可恶|生气|笨蛋|混蛋|バカ|怒|damn", "a_1620"),
+        ("讨厌|过分|不理你|むぅ|ずるい|no fair", "b_1475"),
+        ("又来|真是的|无语|まったく|seriously", "b_1452"),
+        ("别误会|才不是|べ、|別に|不、不", "a_1399"),
+        (
+            "谢谢|喜欢|害羞|ありがと|好き|照れ|thank",
+            if front { "b_1406" } else { "a_1455" },
+        ),
+        ("嘿嘿|呵呵|えへ|ふふ|hehe|haha", "a_1904"),
+        ("哼|当然|当たり前|of course", "a_1644"),
+        (
+            "哇|诶|咦|wow|竟然|居然|なんと",
+            if front { "b_1376" } else { "a_1368" },
+        ),
+        (
+            "辛苦了|别担心|没关系|慢慢来|放心|お疲れ|安心|no worries",
+            "b_1352",
+        ),
+        (
+            "完成|搞定|好了|成功|通过|没问题|done|finished|success|pass|完了|できた",
+            if front { "b_1329" } else { "a_1316" },
+        ),
+        ("拜托|求你|好不好|お願い|頼む", "b_1616"),
+        ("？|?", "a_1337"),
+    ] {
+        if terms.split('|').any(|word| s.contains(word)) {
+            return id;
+        }
+    }
+    if front {
+        "b_1306"
+    } else {
+        "a_1292"
+    }
+}
+fn gradient(p: &Painter, r: Rect) {
+    // CSS linear-gradient(160deg), sampled along the projected corner-to-corner axis.
+    let axis = vec2(0.34202015, 0.9396926);
+    let span = r.size().dot(axis);
+    let mut m = Mesh::default();
+    let perpendicular = axis.rot90() * r.size().length();
+    for (t, c) in [
+        (0., [243, 230, 236]),
+        (0.48, [217, 205, 230]),
+        (1., [183, 201, 189]),
+    ] {
+        let pos = r.min + axis * (span * t);
+        for point in [pos - perpendicular, pos + perpendicular] {
+            m.colored_vertex(point, Color32::from_rgb(c[0], c[1], c[2]));
+        }
+    }
+    for i in [0, 2] {
+        m.add_triangle(i, i + 1, i + 2);
+        m.add_triangle(i + 1, i + 2, i + 3);
+    }
+    p.add(m);
+}
+
+// Chromium composites these layers in sRGB. Premultiply in that same space.
+pub fn rgba(r: u8, g: u8, b: u8, a: u8) -> Color32 {
+    let pm = |v: u8| ((v as u16 * a as u16 + 127) / 255) as u8;
+    Color32::from_rgba_premultiplied(pm(r), pm(g), pm(b), a)
+}
+pub fn white(a: u8) -> Color32 {
+    Color32::from_rgba_premultiplied(a, a, a, a)
 }

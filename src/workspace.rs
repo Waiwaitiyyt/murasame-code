@@ -129,7 +129,34 @@ pub fn shell(root: &Path, cmd: &str, stop: &AtomicBool) -> Result<String> {
     log.take(64000).read_to_end(&mut buf)?;
     Ok(format!("{status}\n{}", String::from_utf8_lossy(&buf)))
 }
-pub fn execute(root: &Path, name: &str, args: &Value, stop: &AtomicBool) -> Result<String> {
+pub struct Change {
+    pub file: String,
+    pub before: Option<String>,
+    pub after: String,
+}
+impl Change {
+    pub fn undo(&self, root: &Path) -> Result<()> {
+        let path = resolve(root, &self.file)?;
+        if let Some(before) = &self.before {
+            save(&path, before, Some(&self.after))?;
+        } else {
+            ensure!(read(&path)? == self.after, "文件已被其他程序修改");
+            fs::remove_file(path)?;
+        }
+        Ok(())
+    }
+}
+#[cfg(test)]
+fn execute(root: &Path, name: &str, args: &Value, stop: &AtomicBool) -> Result<String> {
+    record(root, name, args, stop, |_| {})
+}
+pub fn record(
+    root: &Path,
+    name: &str,
+    args: &Value,
+    stop: &AtomicBool,
+    on_change: impl FnOnce(Change),
+) -> Result<String> {
     let field = |key: &str| {
         args[key]
             .as_str()
@@ -195,7 +222,16 @@ pub fn execute(root: &Path, name: &str, args: &Value, stop: &AtomicBool) -> Resu
             } else {
                 field("content")?.to_owned()
             };
+            ensure!(
+                text.len() <= 1_000_000 && !text.contains('\0'),
+                "仅支持 1 MB 以内的文本"
+            );
             save(&path, &text, old.as_deref())?;
+            on_change(Change {
+                file: field("file_path")?.into(),
+                before: old,
+                after: text,
+            });
             Ok("已保存".into())
         }
         _ => bail!("未知工具"),
@@ -241,4 +277,28 @@ mod tests {
         std::os::unix::fs::symlink("/", d.path().join("link")).unwrap();
         assert!(resolve(d.path(), "link/etc").is_err());
     }
+}
+
+#[cfg(test)]
+#[test]
+fn rollback_conflict() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let path = dir.path().join("note");
+    fs::write(&path, "initial")?;
+    let mut saved = None;
+    record(
+        dir.path(),
+        "write_file",
+        &serde_json::json!({"file_path":"note","content":"changed"}),
+        &AtomicBool::new(false),
+        |c| saved = Some(c),
+    )?;
+    let change = saved.unwrap();
+    fs::write(&path, "external")?;
+    assert!(change.undo(dir.path()).is_err());
+    assert_eq!(read(&path)?, "external");
+    fs::write(&path, "changed")?;
+    change.undo(dir.path())?;
+    assert_eq!(read(&path)?, "initial");
+    Ok(())
 }
