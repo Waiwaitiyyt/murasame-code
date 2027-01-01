@@ -1128,6 +1128,7 @@ async function loadFile(filePath) {
       const file = await ipcRenderer.invoke('read-workspace-office', filePath);
       openFile = file.path; savedContents = ''; editor.value = '';
       updateCodeHighlight('', '');
+      if (file.kind === 'docx' && window.loadLiteDoc) await window.loadLiteDoc();
       renderOfficeFile(file);
       document.getElementById('editor-path').textContent = file.path;
       document.getElementById('editor-path').title = file.path;

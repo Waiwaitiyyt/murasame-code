@@ -7,7 +7,7 @@ const { createHash } = require('crypto');
 const { randomUUID } = require('crypto');
 const Store = require('electron-store');
 const { pathToFileURL } = require('url');
-const XLSX = require('xlsx');
+
 const { languageNames, detectLanguage, translator } = require('./i18n.cjs');
 const { workbenchTranslate } = require('./workbench-i18n.cjs');
 
@@ -29,7 +29,7 @@ const isWsl = isLinux && (Boolean(process.env.WSL_DISTRO_NAME) || /microsoft/i.t
 if (isWsl) app.disableHardwareAcceleration();
 
 let mainWindow = null;
-let appWindow = null;
+let appWindow = app.liteWindow ?? null;
 let tray = null;
 const codeRoot = path.resolve(__dirname, '..');
 const config = new Store({ name: 'murasame-desktop' });
@@ -44,6 +44,7 @@ const officeWorkbooks = new Map();
 const officeBaselines = new Map();
 
 async function snapshotWorkspace(root) {
+  if (app.liteWindow) return app.snapshot(root);
   const files = new Map(); let totalBytes = 0;
   async function visit(directory, relative = '') {
     const entries = await fs.promises.readdir(directory, { withFileTypes: true });
@@ -129,6 +130,7 @@ function createAppWindow() {
 
 async function getAgentModules() {
   if (agentModules) return agentModules;
+  if (app.liteWindow) return app.loadAgent();
   const load = (file) => import(pathToFileURL(path.join(codeRoot, 'dist', file)).href);
   const [configModule, llmModule, agentModule, permissionsModule, i18nModule, sessionModule] = await Promise.all([
     load('config.js'), load('llm.js'), load('agent.js'), load('permissions.js'), load('i18n.js'), load('session.js'),
@@ -494,7 +496,7 @@ ipcMain.handle('get-desktop-preferences', () => ({
   detailLevel: config.get('detailLevel', 'all'),
   background: config.get('background', null),
   codeOpacity: config.get('codeOpacity', 0.82),
-  conversationMode: config.get('conversationMode', 'normal'),
+  conversationMode: config.get('conversationMode', app.liteWindow ? 'galgame' : 'normal'),
 }));
 ipcMain.handle('set-desktop-preference', (_event, key, value) => {
   if (key === 'theme' && ['light', 'dark'].includes(value)) config.set(key, value);
@@ -710,6 +712,7 @@ ipcMain.handle('read-workspace-office', async (_event, relativePath) => {
     if (buffer.subarray(0, 2).toString() !== 'PK') throw new Error('文件内容不是有效的 DOCX。');
     return { kind: 'docx', path: relativePath, data: buffer, hash };
   }
+  const XLSX = require('xlsx');
   const workbook = XLSX.read(buffer, { type: 'buffer', cellDates: true, raw: ['.csv', '.tsv'].includes(extension) });
   const sheets = workbook.SheetNames.map((name) => {
     const sheet = workbook.Sheets[name];
@@ -734,6 +737,7 @@ ipcMain.handle('save-workspace-office', async (_event, relativePath, document, e
     if (!output.length || output.length > 25 * 1024 * 1024 || output.subarray(0, 2).toString() !== 'PK') throw new Error('保存的 DOCX 数据无效。');
     await fs.promises.writeFile(target, output);
   } else {
+    const XLSX = require('xlsx');
     const workbook = officeWorkbooks.get(target) || XLSX.read(current, { type: 'buffer' });
     const baselines = officeBaselines.get(target) || new Map();
     for (const sheetData of document.sheets || []) {
@@ -975,7 +979,7 @@ ipcMain.on('exit-application', () => app.quit());
 
 // ---- 应用生命周期 ----
 
-app.whenReady().then(() => {
+if (!app.liteWindow) app.whenReady().then(() => {
   if (isWindows) app.setAppUserModelId('com.murasame.desktop');
   refreshWorkbenchMenu();
   setupTray();

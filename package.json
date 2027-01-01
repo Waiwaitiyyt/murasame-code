@@ -43,7 +43,9 @@
     "desktop": "electron .",
     "desktop:pet": "electron . --pet-only",
     "build:win": "electron-builder --win",
-    "build:linux": "electron-builder --linux"
+    "build:linux": "electron-builder --linux",
+    "build:lite": "npm run build && node lite/build.cjs",
+    "build:lite:fallback": "npm run build && node lite/build.cjs --fallback"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^0.30.0",
@@ -65,6 +67,7 @@
     "@typescript-eslint/parser": "^7.18.0",
     "electron": "^28.0.0",
     "electron-builder": "^24.0.0",
+    "esbuild": "0.28.2",
     "eslint": "^8.57.1",
     "prettier": "^3.6.2",
     "tsx": "^4.16.0",
